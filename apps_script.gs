@@ -15,9 +15,9 @@
  */
 const TEAM_CODE = '';            // để trống = ai có link cũng chấm được
 const SHEET = 'ratings';
-const HEAD = ['rid', 'name', 'pid', 'e', 'd', 'parts', 'reasons', 'conf', 'note', 'sec', 'at', 'updated'];
+const HEAD = ['rid', 'name', 'pid', 'eligible or not', 'difficulty', 'parts', 'reasons', 'conf', 'note', 'sec', 'at', 'updated'];
 const ELIG = ['ok', 'prior', 'no'];
-const PARTS = ['len', 'wid', 'hei', 'yaw', 'ctr'];
+const PARTS = ['lengh', 'width', 'height', 'yaw', 'in-depth focus'];
 const REASONS = ['LOW_PTS', 'SINGLE_FACE', 'OCCLUDED', 'FAR_RANGE', 'TRUNCATED', 'MERGED', 'NIGHT_RAIN',
                  'AMBIGUOUS_CLASS', 'TRACK_INCONSISTENT', 'GT_SUSPECT'];
 
