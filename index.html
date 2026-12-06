@@ -37,13 +37,14 @@ button{cursor:pointer}
 .mebtn{background:none;border:0;color:var(--lime);font:inherit;padding:6px 4px;min-height:36px;cursor:default}.mebtn.on{cursor:pointer;text-decoration:underline dotted}
 .ov{position:fixed;inset:0;background:rgba(5,15,12,.55);display:grid;place-items:center;z-index:50;padding:16px}.ov[hidden]{display:none}
 .dlg{background:var(--card);color:var(--ink);border-radius:14px;padding:20px;width:min(420px,100%);display:grid;gap:12px;box-shadow:0 20px 60px rgba(0,0,0,.35)}.dlg h3{font-size:20px}.dlg label{display:grid;gap:4px;font-size:14px;font-weight:600}.dlg input{padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}.dlg .row2{display:flex;gap:8px;justify-content:flex-end}
+.mode{font-size:12px;border:1px solid rgba(230,245,200,.4);border-radius:999px;padding:3px 9px;white-space:nowrap}.mode:empty{display:none}
 .bar{width:120px;height:8px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}.bar i{display:block;height:100%;background:var(--lime)}
 .note{padding:10px max(2vw,14px);font-size:14px;background:light-dark(#fff4e5,#2b2113);border-bottom:1px solid var(--line);display:none}
 </style>
 <header class="top">
   <h1>M45 · Đánh giá độ khó cuboid <small>nuScenes v1.0-mini (CC BY-NC-SA 4.0) · 200 track pilot</small></h1>
   <nav class="tabs"><a href="#danh-gia" data-v="danh-gia">Đánh giá</a><a href="#tong-hop" data-v="tong-hop">Tổng hợp</a><a href="#huong-dan" data-v="huong-dan">Hướng dẫn</a></nav>
-  <div class="me"><button id="meName" class="mebtn" title="Đổi tên người chấm">Đang kết nối…</button><span class="bar"><i id="meBar" style="width:0"></i></span><span class="num" id="meCount">0/200</span></div>
+  <div class="me"><button id="meName" class="mebtn" title="Đổi tên người chấm">Đang kết nối…</button><span id="mode" class="mode"></span><span class="bar"><i id="meBar" style="width:0"></i></span><span class="num" id="meCount">0/200</span></div>
 </header>
 <div class="note" id="note"></div>
 <div class="ov" id="ov" hidden><form class="dlg" id="dlg"><h3>Bạn là ai?</h3><p class="mute" style="margin:0;font-size:14px">Tên hiện cạnh đánh giá của bạn trong tab Tổng hợp. Trình duyệt này sẽ nhớ tên cho lần sau.</p><label>Tên hiển thị<input id="dName" maxlength="40" required autocomplete="name"></label><label id="dCodeL" hidden>Mã nhóm (chủ trang cung cấp)<input id="dCode" maxlength="40"></label><p class="status err" id="dErr" style="margin:0"></p><div class="row2"><button type="button" class="btn" id="dCancel">Huỷ</button><button class="btn pri">Lưu tên</button></div></form></div>
@@ -253,7 +254,6 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}
   <p class="mute">Ai mở được trang đều xem được đánh giá và tên người chấm. Bản trên claude.ai lưu vào kho chung của artifact: chỉ người đăng nhập và được cấp quyền chấm mới lưu được. Bản trên github.io lưu vào Google Sheet của nhóm: ai nhập tên (và mã nhóm nếu chủ trang đặt) đều chấm được. Mỗi người chỉ sửa đánh giá của mình trên trình duyệt đã dùng để chấm.</p>
 </main>
 
-<script src="config.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -377,13 +377,13 @@ async function save(){if(writing||$('#bSave').disabled)return;const st=$('#st');
   const r={e:draft.e,d:draft.d||0,parts:draft.parts,reasons:draft.reasons,conf:draft.conf,note:draft.note.trim(),sec:Math.round(draft.sec+(Date.now()-tOpen)/1000),at:new Date().toISOString(),v:1};
   const id=cur;writing=true;st.className='status';st.textContent='Đang lưu…';
   try{if(BACK==='local'){if(!rater.name){await askRater()}localSave(id,r)}
-    else if(BACK==='sheet'){if(!rater||!rater.name){await askRater()}st.textContent='Đang lưu…';await sheetSave(id,r)}
+    else if(BACK==='sheet'){if(!rater||!rater.name){await askRater()}st.textContent='Đang lưu…';await sheetSave(id,r);await sheetList();if(!(ALL[me]&&ALL[me].items[id]))throw {code:'sheet',msg:'Apps Script báo đã nhận nhưng đọc lại không thấy dòng mới. Kiểm tra lại bản deploy.'}}
     else{if(!db||!me)throw {code:'no_db'};const ref=db.doc('ratings/'+me);let exists=!!ALL[me];
     if(!exists){const s=await ref.get();exists=s.exists}
     const body={items:{[id]:r},updatedAt:r.at};
     if(exists)await ref.update(body);else await ref.set(body)}
     ALL[me]=ALL[me]||{items:{}};ALL[me].items={...ALL[me].items,[id]:r};
-    st.textContent='Đã lưu';progress();buildList();
+    st.textContent=BACK==='sheet'?'Đã lưu vào Google Sheet':BACK==='local'?'Đã lưu trong trình duyệt này':'Đã lưu';progress();buildList();
     const nx=list.find(x=>!myItems()[x]&&x!==id)||nextOf(id,1);if(nx&&nx!==id)open(nx)}
   catch(e){st.className='status err';
     st.textContent=e.code==='cancel'?'Chưa lưu: cần nhập tên trước.':e.code==='code'?'Mã nhóm không đúng. Bấm vào tên ở góc trên để nhập lại.':e.code==='sheet'?'Google Sheet từ chối: '+(e.msg||'lỗi không rõ'):e.code==='net'?'Không gửi được tới Google Sheet, kiểm tra mạng rồi thử lại.':e.code==='no_db'?'Không kết nối được kho đánh giá chung, chưa lưu được.':e.code==='invalid_argument'?'Bạn chưa có quyền lưu (cần quyền Contributor). Nhờ chủ trang cấp quyền.':e.code==='quota_exceeded'?'Kho dữ liệu đã đầy, báo chủ trang.':'Lưu chưa được, thử lại sau ít giây.';
@@ -487,7 +487,8 @@ async function connect(){const t=setTimeout(()=>note('Chưa kết nối được
     if(view()==='tong-hop')renderSummary()},
     err=>{clearTimeout(t);note('Mất kết nối tới kho đánh giá chung'+(err&&err.code==='revoked'?'.':', tải lại trang sau ít phút.'))})}
 /* ---------- Google Sheets (bản github.io) ---------- */
-let BACK='none',rater=null,pollT=null;const CFG=window.M45_CONFIG||{};
+let BACK='none',rater=null,pollT=null,CFG={};
+function loadConfig(){return new Promise(ok=>{const sc=document.createElement('script');sc.src='config.js?t='+Date.now();sc.onload=sc.onerror=()=>{CFG=window.M45_CONFIG||{};ok()};document.head.appendChild(sc)})}
 function loadRater(){try{rater=JSON.parse(localStorage.getItem('m45_rater')||'null')}catch{rater=null}
   if(!rater||!/^r[a-z0-9]{10,30}$/.test(rater.id||'')){rater={id:'r'+Math.random().toString(36).slice(2,10)+Date.now().toString(36),name:'',code:''};storeRater()}me=rater.id}
 function storeRater(){try{localStorage.setItem('m45_rater',JSON.stringify(rater))}catch{}}
@@ -506,6 +507,12 @@ async function sheetList(){try{const res=await fetch(CFG.sheetUrl+'?action=list&
   ALL=next;note('');progress();const keep=$('#rows').scrollTop;buildList();$('#rows').scrollTop=keep;if(cur&&!writing){renderOthers();if(!draftDirty())loadDraft()}
   if(view()==='tong-hop')renderSummary()}
   catch{note('Chưa đọc được Google Sheet. Bạn vẫn xem được dữ liệu; trang sẽ tự thử lại sau 30 giây.')}}
+/* đẩy các lượt chấm cục bộ (trước khi có Sheet) lên Sheet */
+function localPending(){let items={};try{items=JSON.parse(localStorage.getItem('m45_local_ratings')||'{}')||{}}catch{}const mine=myItems();return Object.entries(items).filter(([k,r])=>BY[k]&&r&&r.e&&!mine[k])}
+function offerPush(){const p=localPending();if(!p.length)return;const n=$('#note');n.style.display='block';n.innerHTML=`Trình duyệt này còn <b>${p.length}</b> lượt chấm từ chế độ cục bộ, chưa có trên Google Sheet. <button class="btn" id="bPush" style="margin-left:8px;min-height:36px;padding:6px 12px">Đẩy lên Sheet</button>`;
+  $('#bPush').addEventListener('click',async()=>{const b=$('#bPush');b.disabled=true;try{if(!rater.name)await askRater()}catch{b.disabled=false;return}let ok=0,fail=0;
+    for(const [k,r] of p){b.textContent=`Đang đẩy ${ok+fail+1}/${p.length}…`;try{await sheetSave(k,{...r,parts:r.parts||[],reasons:r.reasons||[],conf:r.conf||'',note:r.note||'',sec:r.sec||0,at:r.at||new Date().toISOString()});ok++}catch{fail++}}
+    await sheetList();if(!fail){try{localStorage.removeItem('m45_local_ratings')}catch{}note(`Đã đẩy ${ok} lượt chấm lên Google Sheet.`)}else note(`Đẩy được ${ok}, lỗi ${fail} lượt. Tải lại trang để thử lại.`)})}
 async function sheetSave(id,r){let j;
   try{const res=await fetch(CFG.sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},redirect:'follow',
     body:JSON.stringify({action:'save',rid:rater.id,name:rater.name,code:rater.code||'',pid:id,e:r.e,d:r.d,parts:r.parts.join('|'),reasons:r.reasons.join('|'),conf:r.conf,note:r.note,sec:r.sec,at:r.at})});j=await res.json()}
@@ -516,16 +523,16 @@ async function sheetSave(id,r){let j;
 let localOk=true;
 function localSave(id,r){ALL[me]=ALL[me]||{items:{}};ALL[me].items={...ALL[me].items,[id]:r};names[me]=rater.name||'Bạn';
   try{localStorage.setItem('m45_local_ratings',JSON.stringify(ALL[me].items))}catch{localOk=false;note('Trình duyệt này không cho lưu lâu dài: đánh giá sẽ mất khi đóng trang. Hãy bấm "Tải file CSV" trong tab Tổng hợp trước khi đóng.')}}
-function startLocal(){BACK='local';loadRater();showMe();let items={};try{items=JSON.parse(localStorage.getItem('m45_local_ratings')||'{}')||{}}catch{localOk=false}
+function startLocal(){BACK='local';$('#mode').textContent='Lưu: chỉ trình duyệt này';loadRater();showMe();let items={};try{items=JSON.parse(localStorage.getItem('m45_local_ratings')||'{}')||{}}catch{localOk=false}
   for(const k in items)if(!BY[k])delete items[k];ALL={[me]:{items}};names[me]=rater.name||'Bạn';canWrite=true;$('#bDl').hidden=false;
   note('Chế độ chấm cục bộ: đánh giá được lưu trong trình duyệt này, chưa gửi lên kho chung. Chấm xong, vào tab Tổng hợp bấm "Tải file CSV" rồi gửi cho chủ trang.');
   progress();buildList();if(cur)loadDraft();paintForm()}
-function startSheet(){BACK='sheet';loadRater();showMe();canWrite=true;$('#bDl').hidden=false;paintForm();sheetList();
+function startSheet(){BACK='sheet';$('#mode').textContent='Lưu vào: Google Sheet';loadRater();showMe();canWrite=true;$('#bDl').hidden=false;paintForm();sheetList().then(offerPush);
   pollT=setInterval(()=>{if(!document.hidden&&!writing)sheetList()},30000)}
 function draftDirty(){const r=myItems()[cur];if(!draft)return false;if(!r)return !!(draft.e||draft.d||draft.parts.length||draft.reasons.length||draft.note);return r.e!==draft.e||r.d!==draft.d||r.note!==draft.note||(r.reasons||[]).join()!==draft.reasons.join()||(r.parts||[]).join()!==draft.parts.join()||(r.conf||'')!==draft.conf}
 
 /* ---------- khởi động ---------- */
-async function boot(){buildForm();note('Đang tải dữ liệu 200 track…');
+async function boot(){buildForm();note('Đang tải dữ liệu 200 track…');if(typeof claude==='undefined'||!claude.use)await loadConfig();
   let data=null;
   if(location.protocol!=='file:'){try{const res=await fetch('items.json');if(!res.ok)throw 0;const rd=res.body.getReader();const chunks=[];let got=0;
     for(;;){const {done,value}=await rd.read();if(done)break;chunks.push(value);got+=value.length;note(`Đang tải dữ liệu 200 track… ${(got/1048576).toFixed(1)} MB`)}
@@ -535,7 +542,7 @@ async function boot(){buildForm();note('Đang tải dữ liệu 200 track…');
   ITEMS=data.items;if(data.meta&&data.meta.sprite)SPR=data.meta.sprite;for(const it of ITEMS)BY[it.id]=it;
   note('');const gs=[...new Set(ITEMS.map(i=>i.grp))];$('#fGrp').insertAdjacentHTML('beforeend',gs.map(g=>`<option value="${esc(g)}">${esc(GRP[g]||g)}</option>`).join(''));
   loaded=true;buildList();progress();route();
-  if(typeof claude!=='undefined'&&claude.use){BACK='claude';connect()}else if(CFG.sheetUrl){startSheet()}else{startLocal()}}
+  if(typeof claude!=='undefined'&&claude.use){BACK='claude';$('#mode').textContent='Lưu vào: kho claude.ai';connect()}else if(CFG.sheetUrl){startSheet()}else{startLocal()}}
 boot();
 }
 </script>
