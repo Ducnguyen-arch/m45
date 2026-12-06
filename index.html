@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>M45 · Đánh giá độ khó cuboid</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: bàn làm việc của người review nhãn, gọn, chính xác, không trang trí.
+   IDEA: bàn soát lỗi của tổ gán nhãn: ảnh camera, đám point LiDAR, phiếu chấm điểm.
+   PICTURE: khung point cloud 3D xoay được trên nền tối, đặt cạnh ảnh camera có box GT.
+   COLOUR and TYPE: dải xanh đậm #00463c, trắng, lime nhạt #e6f5c8, coral #ff6f59 cho "khó"; Inter Tight + Inter.
+   LAYOUT: danh sách | ảnh + point cloud | phiếu đánh giá; dưới 1000px xếp chồng. */
+:root{color-scheme:light dark;--bg:light-dark(#f6f8f6,#0b1513);--card:light-dark(#fff,#12201d);--ink:light-dark(#10201c,#e4ece8);--mute:light-dark(#5b6b66,#93a39e);--line:light-dark(#dce4e0,#22332f);--band:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--acc:light-dark(#00695a,#7fd8c0);--chip:light-dark(#eef3f0,#1a2b27)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;margin:0;line-height:1.1}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.mute{color:var(--mute)}.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--band);color:#fff;padding:12px max(2vw,14px);display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;position:sticky;top:0;z-index:20}
+.top h1{font-size:20px}.top h1 small{font:500 13px Inter;color:var(--lime);opacity:.85;margin-left:8px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tabs a{color:#fff;text-decoration:none;padding:9px 14px;border-radius:8px;font-weight:600;font-size:14px;min-height:40px;display:inline-flex;align-items:center}
+.tabs a[aria-current=page]{background:var(--lime);color:var(--band)}
+.me{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--lime)}
+.mebtn{background:none;border:0;color:var(--lime);font:inherit;padding:6px 4px;min-height:36px;cursor:default}.mebtn.on{cursor:pointer;text-decoration:underline dotted}
+.ov{position:fixed;inset:0;background:rgba(5,15,12,.55);display:grid;place-items:center;z-index:50;padding:16px}.ov[hidden]{display:none}
+.dlg{background:var(--card);color:var(--ink);border-radius:14px;padding:20px;width:min(420px,100%);display:grid;gap:12px;box-shadow:0 20px 60px rgba(0,0,0,.35)}.dlg h3{font-size:20px}.dlg label{display:grid;gap:4px;font-size:14px;font-weight:600}.dlg input{padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}.dlg .row2{display:flex;gap:8px;justify-content:flex-end}
+.bar{width:120px;height:8px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}.bar i{display:block;height:100%;background:var(--lime)}
+.note{padding:10px max(2vw,14px);font-size:14px;background:light-dark(#fff4e5,#2b2113);border-bottom:1px solid var(--line);display:none}
+</style>
+<header class="top">
+  <h1>M45 · Đánh giá độ khó cuboid <small>nuScenes v1.0-mini (CC BY-NC-SA 4.0) · 200 track pilot</small></h1>
+  <nav class="tabs"><a href="#danh-gia" data-v="danh-gia">Đánh giá</a><a href="#tong-hop" data-v="tong-hop">Tổng hợp</a><a href="#huong-dan" data-v="huong-dan">Hướng dẫn</a></nav>
+  <div class="me"><button id="meName" class="mebtn" title="Đổi tên người chấm">Đang kết nối…</button><span class="bar"><i id="meBar" style="width:0"></i></span><span class="num" id="meCount">0/200</span></div>
+</header>
+<div class="note" id="note"></div>
+<div class="ov" id="ov" hidden><form class="dlg" id="dlg"><h3>Bạn là ai?</h3><p class="mute" style="margin:0;font-size:14px">Tên hiện cạnh đánh giá của bạn trong tab Tổng hợp. Trình duyệt này sẽ nhớ tên cho lần sau.</p><label>Tên hiển thị<input id="dName" maxlength="40" required autocomplete="name"></label><label id="dCodeL" hidden>Mã nhóm (chủ trang cung cấp)<input id="dCode" maxlength="40"></label><p class="status err" id="dErr" style="margin:0"></p><div class="row2"><button type="button" class="btn" id="dCancel">Huỷ</button><button class="btn pri">Lưu tên</button></div></form></div>
+
+<style>
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr) 340px;gap:14px;padding:14px max(2vw,14px);align-items:start}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.list{position:sticky;top:76px;max-height:calc(100vh - 92px);display:flex;flex-direction:column}
+.filters{padding:10px;display:grid;gap:6px;border-bottom:1px solid var(--line)}
+.filters select{width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:14px;min-height:38px}
+.rows{overflow:auto;flex:1}
+.row{display:grid;grid-template-columns:44px 1fr auto;gap:6px;align-items:center;padding:8px 10px;border:0;border-bottom:1px solid var(--line);background:none;width:100%;text-align:left;font-size:13px}
+.row[aria-current=true]{background:var(--chip);box-shadow:inset 3px 0 0 var(--acc)}
+.row b{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-size:14px}
+.dot{width:10px;height:10px;border-radius:50%;border:2px solid var(--mute);display:inline-block}.dot.on{background:var(--acc);border-color:var(--acc)}
+.cnt{font-size:12px;color:var(--mute)}
+@media(max-width:1180px){.wrap{grid-template-columns:220px minmax(0,1fr)}.form{grid-column:2}}
+@media(max-width:820px){.wrap{grid-template-columns:minmax(0,1fr)}.list{position:static;max-height:none}.rows{max-height:260px}.form{grid-column:auto}}
+</style>
+<main id="v-danh-gia" class="wrap" hidden>
+  <aside class="panel list">
+    <div class="filters">
+      <select id="fGrp" aria-label="Nhóm class"><option value="">Mọi nhóm class</option></select>
+      <select id="fDist" aria-label="Khoảng cách"><option value="">Mọi khoảng cách</option><option>0-15</option><option>15-30</option><option>30+</option></select>
+      <select id="fState" aria-label="Trạng thái"><option value="all">Tất cả</option><option value="todo">Tôi chưa đánh</option><option value="done">Tôi đã đánh</option><option value="few">Chưa đủ 2 người</option><option value="dis">Đang bất đồng</option></select>
+      <span class="cnt" id="fCount"></span>
+    </div>
+    <div class="rows" id="rows"></div>
+  </aside>
+
+<style>
+.view{display:grid;gap:14px}
+.head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;padding:14px 16px}
+.head h2{font-size:30px}.head .mute{font-size:14px}
+.nav{margin-left:auto;display:flex;gap:6px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:9px 14px;min-height:44px;font-weight:600;font-size:14px}
+.btn.pri{background:var(--band);border-color:var(--band);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.media{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:14px}
+@media(max-width:1000px){.media{grid-template-columns:minmax(0,1fr)}}
+.box{padding:12px;display:grid;gap:10px;align-content:start}
+.box h3{font-size:15px;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.img{position:relative;background:#0c1714;border-radius:8px;overflow:hidden}
+.img img{display:block;width:100%;height:auto}
+.img svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.img.crop{aspect-ratio:1;max-height:440px}.img.ctx{aspect-ratio:16/9}
+.sp{position:absolute;inset:0;background-repeat:no-repeat}
+.tog{display:inline-flex;align-items:center;gap:6px;font:500 13px Inter;color:var(--mute);cursor:pointer;user-select:none}
+.tog input{width:18px;height:18px;accent-color:var(--band)}
+.strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.strip figure{margin:0}.strip .img{aspect-ratio:1}
+.strip figcaption{font-size:12px;color:var(--mute);text-align:center;margin-top:2px}
+.strip figure.cur .img{outline:2px solid var(--coral)}
+.fig3{position:relative;height:420px;background:#0c1f1b;border-radius:8px;overflow:hidden;touch-action:none;cursor:grab}
+.fig3 canvas{position:absolute;inset:0;width:100%;height:100%}
+.fig3 .hud{position:absolute;left:10px;bottom:8px;font-size:12px;color:#9fc4b8;pointer-events:none}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button{border:1px solid var(--line);background:var(--chip);border-radius:7px;padding:6px 10px;font-size:13px;min-height:36px}
+.seg button[aria-pressed=true]{background:var(--band);color:#fff;border-color:var(--band)}
+details.gt{padding:0 16px}details.gt summary{padding:12px 0;font-weight:600;cursor:pointer}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 16px;padding-bottom:14px;font-size:14px}
+.kv div span{display:block;font-size:12px;color:var(--mute)}
+.spark{height:70px;position:relative}.spark svg{position:absolute;inset:0;width:100%;height:100%}
+</style>
+  <section class="view">
+    <div class="panel head">
+      <h2 id="hId">—</h2><span class="mute" id="hSub"></span>
+      <div class="nav"><button class="btn" id="prev" title="Phím ←">← Trước</button><button class="btn" id="next" title="Phím →">Sau →</button></div>
+    </div>
+    <div class="media">
+      <div class="panel box">
+        <h3><span id="camName">Camera</span><label class="tog"><input type="checkbox" id="tBox" checked> Box GT trên ảnh</label></h3>
+        <div class="img crop" id="cropWrap"><div class="sp" id="cropSp" role="img" aria-label="Ảnh camera cắt quanh object"></div><svg id="cropSvg"></svg></div>
+        <div class="img ctx" id="ctxWrap"><div class="sp" id="ctxSp" role="img" aria-label="Toàn cảnh camera"></div><svg id="ctxSvg" viewBox="0 0 800 450"></svg></div>
+      </div>
+      <div class="panel box">
+        <h3>Point LiDAR quanh object <span class="mute" style="font:500 12px Inter">kéo để xoay · cuộn để phóng</span></h3>
+        <div class="fig3" id="fig3"><canvas id="cv"></canvas><div class="hud" id="hud"></div></div>
+        <div class="seg" id="views"><button data-p="sensor" aria-pressed="true">Nhìn từ cảm biến</button><button data-p="bev">Từ trên xuống</button><button data-p="side">Bên hông</button></div>
+        <div class="seg"><label class="tog"><input type="checkbox" id="tGt"> Box GT (phím G)</label><label class="tog"><input type="checkbox" id="tCrop"> Vùng crop 1,5×</label></div>
+        <h3 style="margin-top:4px">Các frame khác của track <span class="mute" id="trkInfo" style="font:500 12px Inter"></span></h3>
+        <div class="strip" id="strip"></div>
+      </div>
+    </div>
+    <details class="panel gt" id="gtBox">
+      <summary>Thông số GT và chuỗi số point theo track <span class="mute" style="font-weight:400">(nên đánh giá xong rồi mới mở)</span></summary>
+      <div class="kv" id="kv"></div>
+      <div class="spark" id="spark"></div>
+      <p class="mute" style="font-size:12px;margin:6px 0 14px">Cột: num_lidar_pts từng frame của track (thang căn bậc hai). Cột coral là frame đang đánh giá.</p>
+    </details>
+  </section>
+
+<style>
+.form{position:sticky;top:76px;padding:14px;display:grid;gap:14px}
+.form h3{font-size:18px}
+.q{display:grid;gap:6px}.q>b{font-size:14px}.q>b em{font-style:normal;color:var(--coral)}
+.opts{display:grid;gap:6px}
+.opt{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:9px;padding:9px 10px;background:none;text-align:left;font-size:14px;min-height:44px;width:100%}
+.opt[aria-pressed=true]{border-color:var(--band);background:var(--chip);box-shadow:inset 0 0 0 1px var(--band)}
+.opt kbd{font:600 11px Inter;border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:var(--mute)}
+.scale{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.scale button{border:1px solid var(--line);border-radius:8px;background:none;padding:8px 2px;min-height:58px;display:grid;gap:2px;justify-items:center;font-size:11px;line-height:1.15}
+.scale button b{font:700 20px "Inter Tight",Inter,system-ui,sans-serif}
+.scale button[aria-pressed=true]{color:#10201c;border-color:transparent}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chips button{border:1px solid var(--line);border-radius:999px;background:none;padding:6px 11px;font-size:13px;min-height:36px}
+.chips button[aria-pressed=true]{background:var(--band);color:#fff;border-color:var(--band)}
+textarea{width:100%;min-height:64px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg);font-size:16px;resize:vertical}
+.save{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.status{font-size:13px;color:var(--mute)}.status.err{color:var(--coral)}
+.others{border-top:1px solid var(--line);padding-top:10px;font-size:13px;display:grid;gap:4px}
+</style>
+  <aside class="panel form" id="form">
+    <h3>Phiếu đánh giá <span class="mute" id="fPid" style="font:500 13px Inter"></span></h3>
+    <div class="q"><b>1. Đủ điều kiện gán cuboid? <em>*</em></b>
+      <div class="opts" id="qE">
+        <button class="opt" data-v="ok"><kbd>Q</kbd><span><b>Đủ</b>: đặt được cuboid chủ yếu từ point</span></button>
+        <button class="opt" data-v="prior"><kbd>W</kbd><span><b>Đủ nhưng phải dựa prior</b>: kích thước điển hình của class, ảnh camera, frame lân cận</span></button>
+        <button class="opt" data-v="no"><kbd>E</kbd><span><b>Không đủ</b>: nên bỏ qua / gắn cờ ignore</span></button>
+      </div></div>
+    <div class="q"><b>2. Độ khó đặt cuboid <em>*</em></b>
+      <div class="scale" id="qD"></div></div>
+    <div class="q"><b>3. Thành phần khó ước lượng nhất</b><div class="chips" id="qP"></div></div>
+    <div class="q"><b>4. Lý do (reason code)</b><div class="chips" id="qR"></div></div>
+    <div class="q"><b>5. Mức tự tin</b><div class="chips" id="qC"></div></div>
+    <div class="q"><b>Ghi chú</b><textarea id="qN" placeholder="Vd: chỉ thấy đuôi xe, đầu xe bị xe tải che"></textarea></div>
+    <div class="save"><button class="btn pri" id="bSave">Lưu &amp; sang track tiếp</button><span class="status" id="st">Ctrl+Enter để lưu</span></div>
+    <div class="others" id="others"></div>
+  </aside>
+</main>
+
+<style>
+.sum{padding:16px max(2vw,14px);display:grid;gap:16px;max-width:1400px;margin:0 auto}
+.lead{background:var(--band);color:#fff;border-radius:14px;padding:22px 24px;display:grid;gap:14px}
+.lead h2{font-size:clamp(24px,3vw,36px);text-wrap:balance}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{border-top:1px solid rgba(230,245,200,.35);padding-top:8px}.kpi b{display:block;font:700 30px "Inter Tight",Inter,system-ui,sans-serif;color:var(--lime)}.kpi span{font-size:13px;opacity:.85}
+.grid2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.card{padding:16px;display:grid;gap:10px;align-content:start}.card h3{font-size:17px}.card p{margin:0;font-size:14px}
+.fig{position:relative;min-height:320px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.heat{width:100%;border-collapse:collapse;font-size:13px}
+.heat th,.heat td{padding:8px 6px;text-align:center;border:1px solid var(--line)}.heat th{font-weight:600;background:var(--chip)}
+.heat td b{display:block;font:700 17px "Inter Tight",Inter,system-ui,sans-serif}.heat td{color:#10201c}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+.t th,.t td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.t th{font-weight:600;color:var(--mute);cursor:pointer;white-space:nowrap}.t td.r,.t th.r{text-align:right}
+.t tr.click{cursor:pointer}.t tr.click:hover{background:var(--chip)}
+.scroll{overflow-x:auto}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--mute)}.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<main id="v-tong-hop" class="sum" hidden>
+  <section class="lead">
+    <h2 id="sTitle">Chưa có đánh giá nào</h2>
+    <div class="kpis" id="kpis"></div>
+  </section>
+  <div class="grid2">
+    <section class="panel card"><h3>Độ khó trung bình theo số point LiDAR</h3>
+      <p class="mute" id="rhoTxt"></p>
+      <div class="fig" id="scat"><svg></svg></div>
+      <div class="legend" id="leg"></div></section>
+    <section class="panel card"><h3>Độ khó trung bình: nhóm class × số point</h3>
+      <p class="mute">Mỗi ô: độ khó trung bình (1–5) và số object đã có đánh giá. Ô trống là chưa có đánh giá.</p>
+      <div class="scroll"><table class="heat" id="heat"></table></div>
+      <h3 style="margin-top:6px">Theo khoảng cách</h3><div class="scroll"><table class="heat" id="heatD"></table></div></section>
+  </div>
+  <div class="grid2">
+    <section class="panel card"><h3>Mức đồng thuận giữa người đánh giá</h3><p class="mute" id="agTxt"></p>
+      <div class="scroll"><table class="t stack" id="disTbl"></table></div></section>
+    <section class="panel card"><h3>Tiến độ từng người</h3><div class="scroll"><table class="t stack" id="ppl"></table></div>
+      <h3 style="margin-top:8px">Lý do được chọn nhiều nhất</h3><div id="rsn"></div></section>
+  </div>
+  <section class="panel card"><h3 style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">Tất cả object <span><button class="btn" id="bCsv">Sao chép CSV (mỗi dòng 1 lượt đánh giá)</button></span></h3>
+    <p class="mute" id="csvSt">Bấm tiêu đề cột để sắp xếp, bấm một dòng để mở object đó.</p>
+    <div class="scroll"><table class="t stack" id="allTbl"></table></div></section>
+</main>
+
+<style>
+.guide{max-width:820px;margin:0 auto;padding:20px max(3vw,16px) 48px;display:grid;gap:18px}
+.guide h2{font-size:30px}.guide h3{font-size:19px;margin-top:6px}.guide p,.guide li{font-size:16px;max-width:68ch}
+.guide table{border-collapse:collapse;font-size:14px;width:100%}.guide td,.guide th{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
+.guide code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:13px}
+</style>
+<main id="v-huong-dan" class="guide" hidden>
+  <h2>Cách đánh giá một track</h2>
+  <p>Mỗi mục là <b>một object ở một frame của một track</b>, lấy từ mẫu pilot phân tầng của M45 (200 track, 10 scene, mỗi track 1 object). Câu hỏi cần trả lời: <b>chỉ nhìn point LiDAR (và ảnh làm tham chiếu), một annotator có đặt được cuboid đúng không, và khó đến mức nào?</b></p>
+  <h3>Quy tắc blind</h3>
+  <ul><li>Mặc định không hiện box GT trong khung point và không hiện số point. Hãy đánh giá xong rồi mới bật <i>Box GT</i> hay mở <i>Thông số GT</i>.</li>
+  <li>Khung point được xoay theo hướng nhìn từ cảm biến, không theo hướng xe, nên không lộ yaw của GT. Gốc toạ độ vẫn là tâm box GT, và vùng point là 1,5× box GT, nên phạm vi đám point có gợi ý kích thước. Đây là hạn chế đã biết.</li>
+  <li>Box trên ảnh camera chỉ để biết đang xét object nào, không dùng để chấm.</li></ul>
+  <h3>Thang độ khó</h3>
+  <table><tr><th>Điểm</th><th>Mô tả</th></tr>
+  <tr><td>1 Rất dễ</td><td>Point dày, thấy ≥ 2 mặt, chiều dài, hướng và tâm đều rõ.</td></tr>
+  <tr><td>2 Dễ</td><td>Thấy rõ 1 mặt dài và một phần mặt thứ hai; hướng rõ.</td></tr>
+  <tr><td>3 Trung bình</td><td>Chỉ thấy 1 mặt. Phải đoán chiều dài hoặc tâm theo chiều sâu, hướng còn tin được.</td></tr>
+  <tr><td>4 Khó</td><td>Vài chục point trở xuống hoặc bị che nhiều. Hướng có thể lệch &gt; 30°, kích thước phải lấy theo prior.</td></tr>
+  <tr><td>5 Rất khó</td><td>Chỉ vài point, không xác định được hướng, dễ lệch tâm hơn 1 m. Gần như phải đoán.</td></tr></table>
+  <h3>Đủ điều kiện gán?</h3>
+  <p><b>Đủ</b>: đặt được cuboid chủ yếu từ point. <b>Đủ nhưng dựa prior</b>: vẫn gán được nhờ kích thước điển hình của class, ảnh camera hoặc frame lân cận của track. <b>Không đủ</b>: nên bỏ qua hoặc gắn cờ ignore trong guideline CVAT.</p>
+  <h3>Reason code</h3>
+  <table id="rcTbl"></table>
+  <h3>Phím tắt</h3>
+  <p><code>←</code> <code>→</code> chuyển track · <code>1</code>–<code>5</code> độ khó · <code>Q</code> <code>W</code> <code>E</code> đủ điều kiện · <code>G</code> bật/tắt box GT · <code>Ctrl+Enter</code> lưu và sang track tiếp.</p>
+  <h3>Dữ liệu</h3>
+  <p class="mute">Ảnh camera và point LiDAR lấy từ bộ nuScenes v1.0-mini (Motional, <a href="https://www.nuscenes.org/">nuscenes.org</a>), dùng theo giấy phép CC BY-NC-SA 4.0: chỉ cho mục đích phi thương mại, ghi nguồn. Trang này là công cụ nghiên cứu của nhóm M45, không chỉnh sửa dữ liệu gốc ngoài việc cắt ảnh và trích point quanh object.</p>
+  <p class="mute">Ai mở được trang đều xem được đánh giá và tên người chấm. Bản trên claude.ai lưu vào kho chung của artifact: chỉ người đăng nhập và được cấp quyền chấm mới lưu được. Bản trên github.io lưu vào Google Sheet của nhóm: ai nhập tên (và mã nhóm nếu chủ trang đặt) đều chấm được. Mỗi người chỉ sửa đánh giá của mình trên trình duyệt đã dùng để chấm.</p>
+</main>
+
+<script src="config.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const GRP={car:'Xe con',large_vehicle:'Xe lớn',pedestrian:'Người đi bộ',static:'Barrier/cone',two_wheeler:'Xe 2 bánh'};
+const GCOL={car:'#3b7dd8',large_vehicle:'#0f9c84',pedestrian:'#e0a21b',static:'#8a6fd1',two_wheeler:'#e0567a'};
+const ELIG={ok:'Đủ',prior:'Đủ (prior)',no:'Không đủ'};
+const DLAB=['Rất dễ','Dễ','Trung bình','Khó','Rất khó'];
+const DCOL=['#c9ecb0','#e6f5c8','#ffd9a8','#ffab8f','#ff6f59'];
+const PARTS=[['len','Chiều dài'],['wid','Chiều rộng'],['hei','Chiều cao'],['yaw','Hướng (yaw)'],['ctr','Tâm theo chiều sâu']];
+const REASONS=[['LOW_PTS','Ít point','Quá ít point để thấy hình dạng'],['SINGLE_FACE','Chỉ 1 mặt','Point chỉ nằm trên 1 mặt, thiếu mặt thứ hai'],['OCCLUDED','Bị che','Một phần object bị vật khác che'],['FAR_RANGE','Ở xa','Xa cảm biến, khoảng cách giữa các tia lớn'],['TRUNCATED','Bị cắt','Nằm ở mép ảnh hoặc mép vùng quét'],['MERGED','Dính vật khác','Point lẫn với tường, cây, xe bên cạnh'],['NIGHT_RAIN','Đêm/mưa','Ảnh tối hoặc mưa nên khó đối chiếu'],['AMBIGUOUS_CLASS','Khó xác định class','Không chắc là loại object nào'],['TRACK_INCONSISTENT','Track không nhất quán','Kích thước hoặc hướng thay đổi bất thường giữa các frame'],['GT_SUSPECT','Nghi GT sai','Box GT có vẻ lệch so với point/ảnh']];
+const CONF=[['low','Thấp'],['mid','Vừa'],['high','Cao']];
+const EDGES=[[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+
+let ITEMS=[],BY={},db=null,user=null,me=null,canWrite=true,ALL={},names={},list=[],cur=null,draft=null,tOpen=0,writing=false,loaded=false;
+const note=t=>{const n=$('#note');n.textContent=t||'';n.style.display=t?'block':'none'};
+
+/* ---------- dữ liệu ---------- */
+function myItems(){return (ALL[me]&&ALL[me].items)||{}}
+function ratingsOf(id){const out=[];for(const uid in ALL){const r=ALL[uid].items&&ALL[uid].items[id];if(r)out.push({uid,r})}return out}
+function agg(id){const rs=ratingsOf(id),ds=rs.map(x=>x.r.d).filter(d=>d>=1);const e={ok:0,prior:0,no:0};const rc={};
+  for(const {r} of rs){if(e[r.e]!=null)e[r.e]++;for(const c of r.reasons||[])rc[c]=(rc[c]||0)+1}
+  const mean=ds.length?ds.reduce((a,b)=>a+b,0)/ds.length:null,spread=ds.length>1?Math.max(...ds)-Math.min(...ds):0;
+  const eSet=new Set(rs.map(x=>x.r.e));return {n:rs.length,mean,spread,e,rc,dis:rs.length>1&&(spread>=2||eSet.size>1)}}
+
+/* ---------- danh sách ---------- */
+function buildList(){const g=$('#fGrp').value,d=$('#fDist').value,s=$('#fState').value,mine=myItems();
+  list=ITEMS.filter(it=>(!g||it.grp===g)&&(!d||it.dbin===d)&&(s==='all'||(s==='todo'&&!mine[it.id])||(s==='done'&&mine[it.id])||(s==='few'&&ratingsOf(it.id).length<2)||(s==='dis'&&agg(it.id).dis))).map(it=>it.id);
+  $('#fCount').textContent=`${list.length} track`;
+  $('#rows').innerHTML=list.map(id=>{const it=BY[id],a=agg(id);return `<button class="row" data-id="${esc(id)}" aria-current="${id===cur}"><b>${esc(id)}</b><span>${esc(it.cls)}<br><span class="cnt">${esc(it.scene)} · ${esc(it.dbin)} m</span></span><span title="${a.n} lượt đánh giá"><span class="dot ${mine[id]?'on':''}"></span> <span class="cnt">${a.n}</span></span></button>`}).join('')}
+function progress(){const n=Object.keys(myItems()).length;$('#meCount').textContent=`${n}/${ITEMS.length}`;$('#meBar').style.width=(100*n/Math.max(ITEMS.length,1))+'%'}
+
+/* ---------- mở 1 object ---------- */
+function open(id,push=true){if(!BY[id])return;cur=id;const it=BY[id];tOpen=Date.now();
+  if(push&&location.hash!=='#'+id)history.replaceState(null,'','#'+id);
+  $('#hId').textContent=id;$('#hSub').textContent=`${it.cat} · ${it.scene} · ${it.cam?it.cam.cam.replace('CAM_','camera '):'không có camera'}`;
+  $$('#rows .row').forEach(r=>r.setAttribute('aria-current',r.dataset.id===id));
+  const row=$(`#rows .row[data-id="${id}"]`);if(row)row.scrollIntoView({block:'nearest'});
+  $('#camName').textContent=it.cam?it.cam.cam:'Không thấy trên camera nào';
+  $('#cropSp').style.cssText=it.cam?bg(id,it.cam.crop_r):'';$('#ctxSp').style.cssText=it.cam?bg(id,it.cam.ctx_r):'';
+  if(it.cam){$('#cropSvg').setAttribute('viewBox',`0 0 ${it.cam.crop_px} ${it.cam.crop_px}`);}
+  drawOverlays();
+  const th=it.track.thumbs,cells=[];const curCell={i:it.track.pos,cur:true};
+  const all=[...th.map(t=>({...t})),curCell].sort((a,b)=>a.i-b.i);
+  $('#strip').innerHTML=all.map(t=>t.cur?`<figure class="cur"><div class="img"><div class="sp" style="${it.cam?bg(id,it.cam.crop_r):''}"></div></div><figcaption>frame ${t.i+1} · đang xét</figcaption></figure>`:`<figure><div class="img"><div class="sp" style="${bg(id,t.r)}"></div><svg viewBox="0 0 ${t.px} ${t.px}">${poly(t.uv)}</svg></div><figcaption>frame ${t.i+1}</figcaption></figure>`).join('');
+  $('#trkInfo').textContent=`${it.track.len} frame (~${(it.track.len/2).toFixed(0)} s)`;
+  $('#gtBox').open=false;$('#tGt').checked=false;renderKV(it);
+  prep3d(it);setView('sensor');
+  loadDraft();renderOthers()}
+let SPR=[800,850];
+function bg(id,[x,y,w,h]){const [W,H]=SPR;return `background-image:url(sprites/${encodeURIComponent(id)}.jpg);background-size:${W/w*100}% auto;background-position:${W===w?0:x/(W-w)*100}% ${H===h?0:y/(H-h)*100}%`}
+function poly(uv){return EDGES.filter(([a,b])=>uv[a]&&uv[b]).map(([a,b])=>`<line x1="${uv[a][0]}" y1="${uv[a][1]}" x2="${uv[b][0]}" y2="${uv[b][1]}" stroke="#ff6f59" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}
+function drawOverlays(){const it=BY[cur],on=$('#tBox').checked&&it&&it.cam;$('#cropSvg').innerHTML=on?poly(it.cam.crop):'';$('#ctxSvg').innerHTML=on?poly(it.cam.ctx):'';$$('#strip svg').forEach(s=>s.style.display=$('#tBox').checked?'':'none')}
+function renderKV(it){const kv=[['num_lidar_pts',it.npts],['Point trong box (đếm lại)',it.nin],['Số tia chạm vật',it.rings],['Point vùng 1,5×',it.ncrop],['num_radar_pts',it.nrad],['Khoảng cách LiDAR',it.dist+' m'],['Tầng pilot',`${GRP[it.grp]} · ${it.dbin} m · ${it.pbin} pt`],['Visibility (camera)',it.vis],['Kích thước w×l×h',`${it.w}×${it.l}×${it.h} m`],['Đêm / mưa',`${it.night?'đêm':'ngày'} / ${it.rain?'mưa':'khô'}`],['Trọng số quần thể',it.weight],['Mô tả scene',it.desc]];
+  $('#kv').innerHTML=kv.map(([k,v])=>`<div><span>${esc(k)}</span>${esc(v)}</div>`).join('');
+  const s=it.track.series,mx=Math.sqrt(Math.max(1,...s.map(x=>x.n)));
+  $('#spark').innerHTML=`<svg viewBox="0 0 ${s.length*10} 70" preserveAspectRatio="none">${s.map((x,i)=>{const h=Math.max(1,62*Math.sqrt(x.n)/mx);return `<rect x="${i*10+1}" y="${68-h}" width="8" height="${h}" fill="${x.cur?'#ff6f59':'#0f9c84'}"><title>frame ${i+1}: ${x.n} point, ${x.d??'?'} m</title></rect>`}).join('')}</svg>`}
+
+/* ---------- khung 3D ---------- */
+const V={yaw:0,pitch:.18,zoom:1,P:null};
+function prep3d(it){const k=1/50,s=it.sensor,rot=-Math.atan2(s[1],s[0])-Math.PI/2,c=Math.cos(rot),sn=Math.sin(rot);const n=it.pts.length/3;
+  const P=new Float32Array(n*3),ins=new Uint8Array(n);for(const i of it.pin)ins[i]=1;
+  for(let i=0;i<n;i++){const x=it.pts[3*i]*k,y=it.pts[3*i+1]*k;P[3*i]=c*x-sn*y;P[3*i+1]=sn*x+c*y;P[3*i+2]=it.pts[3*i+2]*k}
+  const box=(fl,fw,fh)=>[[1,1,-1],[-1,1,-1],[-1,-1,-1],[1,-1,-1],[1,1,1],[-1,1,1],[-1,-1,1],[1,-1,1]].map(([a,b,z])=>{const x=a*it.l/2*fl,y=b*it.w/2*fw;return [c*x-sn*y,sn*x+c*y,z*it.h/2*fh]});
+  const gt=box(1,1,1),crop=box(1.5,1.5,1.2);const R=Math.max(...crop.map(p=>Math.hypot(...p)));
+  V.P={P,ins,n,gt,crop,R,h:it.h,dist:it.dist};V.zoom=1}
+function setView(p){if(p==='sensor'){V.yaw=0;V.pitch=.18}else if(p==='bev'){V.yaw=0;V.pitch=Math.PI/2}else{V.yaw=Math.PI/2;V.pitch=.08}
+  $$('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===p));draw3d()}
+const cv=$('#cv');
+function draw3d(){const D=V.P;if(!D)return;const dpr=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;if(!W)return;cv.width=W*dpr;cv.height=H*dpr;
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+  const cy=Math.cos(V.yaw),sy=Math.sin(V.yaw),cp=Math.cos(V.pitch),sp=Math.sin(V.pitch),S=Math.min(W,H)*.46/D.R*V.zoom,ox=W/2,oy=H/2;
+  const pr=(x,y,z)=>{const x1=cy*x-sy*y,y1=sy*x+cy*y;return [ox+S*x1,oy-S*(z*cp+y1*sp),y1*cp-z*sp]};
+  const showGt=$('#tGt').checked;
+  const ground=(D.crop[0][2]);g.strokeStyle='rgba(159,196,184,.12)';g.lineWidth=1;
+  for(let t=-1;t<=1.001;t+=.25){const a=pr(t*D.R,-D.R,ground),b=pr(t*D.R,D.R,ground),c2=pr(-D.R,t*D.R,ground),d2=pr(D.R,t*D.R,ground);g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.moveTo(c2[0],c2[1]);g.lineTo(d2[0],d2[1]);g.stroke()}
+  const sDir=pr(0,-D.R*1.05,ground),o=pr(0,0,ground);g.strokeStyle='#e6f5c8';g.setLineDash([4,4]);g.beginPath();g.moveTo(o[0],o[1]);g.lineTo(sDir[0],sDir[1]);g.stroke();g.setLineDash([]);
+  g.fillStyle='#e6f5c8';g.font='12px Inter';g.fillText(`cảm biến (${D.dist} m)`,Math.min(Math.max(sDir[0]+6,4),W-130),Math.min(Math.max(sDir[1],14),H-24));
+  const idx=[...Array(D.n).keys()],proj=new Float32Array(D.n*3);
+  for(let i=0;i<D.n;i++){const q=pr(D.P[3*i],D.P[3*i+1],D.P[3*i+2]);proj[3*i]=q[0];proj[3*i+1]=q[1];proj[3*i+2]=q[2]}
+  idx.sort((a,b)=>proj[3*b+2]-proj[3*a+2]);
+  const sz=(D.n<40?6:D.n<300?3.5:2.2)*Math.min(1.6,Math.max(.8,V.zoom**.5));
+  for(const i of idx){const z=(D.P[3*i+2]/(D.h*.6)+1)/2,t=Math.min(1,Math.max(0,z));
+    let col=`hsl(${170-t*95},70%,${48+t*18}%)`;if(showGt)col=D.ins[i]?'#f4ffe0':'rgba(120,150,140,.55)';
+    g.fillStyle=col;g.fillRect(proj[3*i]-sz/2,proj[3*i+1]-sz/2,sz,sz)}
+  const lines=(C,st,dash)=>{g.strokeStyle=st;g.lineWidth=1.5;g.setLineDash(dash);g.beginPath();for(const [a,b] of EDGES){const p=pr(...C[a]),q=pr(...C[b]);g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1])}g.stroke();g.setLineDash([])};
+  if($('#tCrop').checked)lines(D.crop,'rgba(159,196,184,.6)',[5,5]);
+  if(showGt)lines(D.gt,'#ff6f59',[]);
+  const m1=S;g.fillStyle='#9fc4b8';g.fillRect(W-20-m1,H-16,m1,2);g.fillText('1 m',W-20-m1,H-22);
+  $('#hud').textContent=`${D.n} point trong vùng hiển thị`}
+let drag=null;const f3=$('#fig3');
+f3.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,yaw:V.yaw,p:V.pitch};f3.setPointerCapture(e.pointerId);f3.style.cursor='grabbing'});
+f3.addEventListener('pointermove',e=>{if(!drag)return;V.yaw=drag.yaw+(e.clientX-drag.x)*.01;V.pitch=Math.min(Math.PI/2,Math.max(-.25,drag.p+(e.clientY-drag.y)*.01));$$('#views button').forEach(b=>b.setAttribute('aria-pressed',false));draw3d()});
+const endDrag=()=>{drag=null;f3.style.cursor='grab'};f3.addEventListener('pointerup',endDrag);f3.addEventListener('pointercancel',endDrag);
+f3.addEventListener('wheel',e=>{e.preventDefault();V.zoom=Math.min(8,Math.max(.4,V.zoom*Math.exp(-e.deltaY*.0015)));draw3d()},{passive:false});
+const ro3=new ResizeObserver(draw3d);ro3.observe(f3);
+
+/* ---------- phiếu ---------- */
+function buildForm(){$('#qD').innerHTML=DLAB.map((l,i)=>`<button data-v="${i+1}"><b>${i+1}</b>${l}</button>`).join('');
+  $('#qP').innerHTML=PARTS.map(([k,l])=>`<button data-v="${k}">${l}</button>`).join('');
+  $('#qR').innerHTML=REASONS.map(([k,l,d])=>`<button data-v="${k}" title="${esc(d)}">${l}</button>`).join('');
+  $('#qC').innerHTML=CONF.map(([k,l])=>`<button data-v="${k}">${l}</button>`).join('');
+  $('#rcTbl').innerHTML='<tr><th>Mã</th><th>Nhãn trên phiếu</th><th>Khi nào chọn</th></tr>'+REASONS.map(([k,l,d])=>`<tr><td><code>${k}</code></td><td>${l}</td><td>${d}</td></tr>`).join('')}
+function loadDraft(){const r=myItems()[cur];draft=r?{e:r.e,d:r.d,parts:[...(r.parts||[])],reasons:[...(r.reasons||[])],conf:r.conf||'',note:r.note||'',sec:r.sec||0}:{e:'',d:0,parts:[],reasons:[],conf:'',note:'',sec:0};
+  $('#fPid').textContent=cur+(r?' · đã lưu, sửa được':'');$('#qN').value=draft.note;paintForm();
+  $('#st').className='status';$('#st').textContent=r?`Đã lưu lúc ${new Date(r.at).toLocaleString('vi-VN')}`:'Ctrl+Enter để lưu'}
+function paintForm(){$$('#qE .opt').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===draft.e));
+  $$('#qD button').forEach(b=>{const on=+b.dataset.v===draft.d;b.setAttribute('aria-pressed',on);b.style.background=on?DCOL[draft.d-1]:''});
+  $$('#qP button').forEach(b=>b.setAttribute('aria-pressed',draft.parts.includes(b.dataset.v)));
+  $$('#qR button').forEach(b=>b.setAttribute('aria-pressed',draft.reasons.includes(b.dataset.v)));
+  $$('#qC button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===draft.conf));
+  $('#bSave').disabled=!canWrite||!draft.e||(!draft.d&&draft.e!=='no')}
+const toggle=(arr,v)=>arr.includes(v)?arr.filter(x=>x!==v):[...arr,v];
+$('#qE').addEventListener('click',e=>{const b=e.target.closest('.opt');if(b){draft.e=b.dataset.v;paintForm()}});
+$('#qD').addEventListener('click',e=>{const b=e.target.closest('button');if(b){draft.d=+b.dataset.v;paintForm()}});
+$('#qP').addEventListener('click',e=>{const b=e.target.closest('button');if(b){draft.parts=toggle(draft.parts,b.dataset.v);paintForm()}});
+$('#qR').addEventListener('click',e=>{const b=e.target.closest('button');if(b){draft.reasons=toggle(draft.reasons,b.dataset.v);paintForm()}});
+$('#qC').addEventListener('click',e=>{const b=e.target.closest('button');if(b){draft.conf=draft.conf===b.dataset.v?'':b.dataset.v;paintForm()}});
+$('#qN').addEventListener('input',e=>draft.note=e.target.value.slice(0,1000));
+async function save(){if(writing||$('#bSave').disabled)return;const st=$('#st');
+  const r={e:draft.e,d:draft.d||0,parts:draft.parts,reasons:draft.reasons,conf:draft.conf,note:draft.note.trim(),sec:Math.round(draft.sec+(Date.now()-tOpen)/1000),at:new Date().toISOString(),v:1};
+  const id=cur;writing=true;st.className='status';st.textContent='Đang lưu…';
+  try{if(BACK==='sheet'){if(!rater||!rater.name){await askRater()}st.textContent='Đang lưu…';await sheetSave(id,r)}
+    else{if(!db||!me)throw {code:'no_db'};const ref=db.doc('ratings/'+me);let exists=!!ALL[me];
+    if(!exists){const s=await ref.get();exists=s.exists}
+    const body={items:{[id]:r},updatedAt:r.at};
+    if(exists)await ref.update(body);else await ref.set(body)}
+    ALL[me]=ALL[me]||{items:{}};ALL[me].items={...ALL[me].items,[id]:r};
+    st.textContent='Đã lưu';progress();buildList();
+    const nx=list.find(x=>!myItems()[x]&&x!==id)||nextOf(id,1);if(nx&&nx!==id)open(nx)}
+  catch(e){st.className='status err';
+    st.textContent=e.code==='cancel'?'Chưa lưu: cần nhập tên trước.':e.code==='code'?'Mã nhóm không đúng. Bấm vào tên ở góc trên để nhập lại.':e.code==='sheet'?'Google Sheet từ chối: '+(e.msg||'lỗi không rõ'):e.code==='net'?'Không gửi được tới Google Sheet, kiểm tra mạng rồi thử lại.':e.code==='no_db'?'Không kết nối được kho đánh giá chung, chưa lưu được.':e.code==='invalid_argument'?'Bạn chưa có quyền lưu (cần quyền Contributor). Nhờ chủ trang cấp quyền.':e.code==='quota_exceeded'?'Kho dữ liệu đã đầy, báo chủ trang.':'Lưu chưa được, thử lại sau ít giây.';
+    if(e.code==='invalid_argument'){canWrite=false;paintForm()}}
+  finally{writing=false}}
+$('#bSave').addEventListener('click',save);
+function renderOthers(){const rs=ratingsOf(cur).filter(x=>x.uid!==me);const el=$('#others');
+  if(!rs.length){el.innerHTML='<span class="mute">Chưa có người khác đánh giá track này.</span>';return}
+  el.innerHTML='<b>Người khác đã đánh giá</b>'+rs.map(({uid,r})=>`<div><b>${esc(names[uid]||'Thành viên')}</b>: ${esc(ELIG[r.e]||'?')}${r.d?` · độ khó ${r.d}`:''}${(r.reasons||[]).length?` · ${esc(r.reasons.join(', '))}`:''}${r.note?`<br><span class="mute">“${esc(r.note)}”</span>`:''}</div>`).join('')}
+
+/* ---------- điều hướng & phím ---------- */
+function nextOf(id,dir){const i=list.indexOf(id);if(!list.length)return null;if(i<0)return list[0];return list[(i+dir+list.length)%list.length]}
+$('#prev').addEventListener('click',()=>open(nextOf(cur,-1)));$('#next').addEventListener('click',()=>open(nextOf(cur,1)));
+$('#rows').addEventListener('click',e=>{const b=e.target.closest('.row');if(b)open(b.dataset.id)});
+['#fGrp','#fDist','#fState'].forEach(s=>$(s).addEventListener('change',()=>{buildList();if(list.length&&!list.includes(cur))open(list[0])}));
+$('#tBox').addEventListener('change',drawOverlays);$('#tGt').addEventListener('change',draw3d);$('#tCrop').addEventListener('change',draw3d);
+$('#views').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setView(b.dataset.p)});
+document.addEventListener('keydown',e=>{if(view()!=='danh-gia')return;const typing=e.target.matches('textarea,input,select');
+  if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();save();return}
+  if(typing)return;const k=e.key.toLowerCase();
+  if(k==='arrowleft')open(nextOf(cur,-1));else if(k==='arrowright')open(nextOf(cur,1));
+  else if('12345'.includes(k)&&k.length===1){draft.d=+k;paintForm()}
+  else if(k==='q'||k==='w'||k==='e'){draft.e={q:'ok',w:'prior',e:'no'}[k];paintForm()}
+  else if(k==='g'){$('#tGt').checked=!$('#tGt').checked;draw3d()}});
+
+/* ---------- tổng hợp ---------- */
+function rank(a){const s=a.map((v,i)=>[v,i]).sort((x,y)=>x[0]-y[0]),r=new Array(a.length);for(let i=0;i<s.length;){let j=i;while(j+1<s.length&&s[j+1][0]===s[i][0])j++;for(let k=i;k<=j;k++)r[s[k][1]]=(i+j)/2+1;i=j+1}return r}
+function spearman(x,y){if(x.length<3)return null;const rx=rank(x),ry=rank(y),n=x.length,mx=(n+1)/2;let a=0,b=0,c=0;for(let i=0;i<n;i++){a+=(rx[i]-mx)*(ry[i]-mx);b+=(rx[i]-mx)**2;c+=(ry[i]-mx)**2}return b&&c?a/Math.sqrt(b*c):null}
+let sortKey='mean',sortDir=-1;
+function renderSummary(){const A=ITEMS.map(it=>({it,a:agg(it.id)})),R=A.filter(x=>x.a.n),rated=R.filter(x=>x.a.mean!=null);
+  const uids=Object.keys(ALL).filter(u=>Object.keys(ALL[u].items||{}).length),two=A.filter(x=>x.a.n>=2);
+  const sw=R.reduce((s,x)=>s+x.it.weight,0),pNo=R.reduce((s,x)=>s+x.it.weight*x.a.e.no/x.a.n,0)/(sw||1),pNoRaw=R.reduce((s,x)=>s+x.a.e.no/x.a.n,0)/(R.length||1);
+  const rho=spearman(rated.map(x=>Math.log1p(x.it.npts)),rated.map(x=>x.a.mean));
+  $('#sTitle').textContent=!R.length?'Chưa có đánh giá nào. Mở tab Đánh giá để bắt đầu.':rho!=null&&rho<-.3?`Track càng ít point càng bị chấm khó: Spearman ρ = ${rho.toFixed(2)} trên ${rated.length} track`:`${R.length}/${ITEMS.length} track đã có đánh giá${rho!=null?`, Spearman ρ(số point, độ khó) = ${rho.toFixed(2)}`:''}`;
+  const kp=[[uids.length,'người đã đánh giá'],[`${R.length}/${ITEMS.length}`,'track có ≥ 1 đánh giá'],[`${two.length}`,'track có ≥ 2 người'],[R.length?(100*pNoRaw).toFixed(0)+'%':'—','tỉ lệ "không đủ điều kiện" trong mẫu'],[R.length?(100*pNo).toFixed(0)+'%':'—','ước lượng cho quần thể (có trọng số tầng)']];
+  $('#kpis').innerHTML=kp.map(([b,s])=>`<div class="kpi"><b class="num">${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+  $('#rhoTxt').textContent=rated.length?`Mỗi chấm là một track (trung bình các người chấm). Trục ngang: num_lidar_pts thang log. ρ Spearman giữa log(1+point) và độ khó: ${rho==null?'cần ≥ 3 track':rho.toFixed(2)} (n = ${rated.length}).`:'Chưa có dữ liệu.';
+  $('#leg').innerHTML=Object.keys(GRP).map(g=>`<span><i style="background:${GCOL[g]}"></i>${GRP[g]}</span>`).join('');
+  drawScatter(rated);
+  const cell=(xs)=>{const v=xs.filter(x=>x.a.mean!=null);if(!v.length)return '<td style="color:var(--mute)">—</td>';const m=v.reduce((s,x)=>s+x.a.mean,0)/v.length;return `<td style="background:${DCOL[Math.min(4,Math.max(0,Math.round(m)-1))]}"><b>${m.toFixed(1)}</b>n=${v.length}</td>`};
+  const PB=['1-5','6-20','21+'],DB=['0-15','15-30','30+'];
+  $('#heat').innerHTML=`<tr><th>Nhóm</th>${PB.map(p=>`<th>${p} point</th>`).join('')}</tr>`+Object.keys(GRP).map(g=>`<tr><th>${GRP[g]}</th>${PB.map(p=>cell(A.filter(x=>x.it.grp===g&&x.it.pbin===p))).join('')}</tr>`).join('');
+  $('#heatD').innerHTML=`<tr>${DB.map(d=>`<th>${d} m</th>`).join('')}</tr><tr>${DB.map(d=>cell(A.filter(x=>x.it.dbin===d))).join('')}</tr>`;
+  const sameE=two.filter(x=>Math.max(...Object.values(x.a.e))===x.a.n).length,md=two.length?two.reduce((s,x)=>s+x.a.spread,0)/two.length:0;
+  $('#agTxt').textContent=two.length?`${two.length} track có ≥ 2 người chấm: ${(100*sameE/two.length).toFixed(0)}% cùng kết luận đủ điều kiện, chênh lệch độ khó (max − min) trung bình ${md.toFixed(2)} điểm. Dưới đây là các track bất đồng nhiều nhất.`:'Cần ít nhất 2 người chấm cùng một track.';
+  const dis=two.filter(x=>x.a.dis).sort((p,q)=>q.a.spread-p.a.spread).slice(0,12);
+  $('#disTbl').innerHTML=dis.length?`<thead><tr><th>Track</th><th>Class</th><th class="r">Chênh lệch</th><th>Kết luận</th></tr></thead><tbody>`+dis.map(x=>`<tr class="click" data-id="${esc(x.it.id)}"><td><b>${esc(x.it.id)}</b></td><td>${esc(x.it.cls)}</td><td class="r num">${x.a.spread}</td><td>${Object.entries(x.a.e).filter(([,v])=>v).map(([k,v])=>`${ELIG[k]} ×${v}`).join(', ')}</td></tr>`).join('')+'</tbody>':'';
+  $('#ppl').innerHTML=uids.length?`<thead><tr><th>Người</th><th class="r">Đã chấm</th><th class="r">Trung vị giây/track</th><th class="r">Độ khó TB</th></tr></thead><tbody>`+uids.map(u=>{const its=Object.values(ALL[u].items),s=its.map(r=>r.sec||0).sort((a,b)=>a-b),ds=its.filter(r=>r.d);return `<tr><td>${esc(names[u]||'Thành viên')}${u===me?' (bạn)':''}</td><td class="r num">${its.length}/${ITEMS.length}</td><td class="r num">${s.length?s[s.length>>1]:'—'}</td><td class="r num">${ds.length?(ds.reduce((a,r)=>a+r.d,0)/ds.length).toFixed(2):'—'}</td></tr>`}).join('')+'</tbody>':'<tr><td class="mute">Chưa có ai.</td></tr>';
+  const rc={};let tot=0;for(const x of R){for(const k in x.a.rc){rc[k]=(rc[k]||0)+x.a.rc[k]}tot+=x.a.n}
+  const top=Object.entries(rc).sort((a,b)=>b[1]-a[1]);
+  $('#rsn').innerHTML=top.length?top.map(([k,v])=>`<div style="display:grid;grid-template-columns:150px 1fr 40px;gap:8px;align-items:center;font-size:13px;margin:3px 0"><span>${esc((REASONS.find(r=>r[0]===k)||[k,k])[1])}</span><span style="background:var(--chip);border-radius:4px;height:12px"><i style="display:block;height:100%;width:${100*v/tot}%;background:var(--coral);border-radius:4px"></i></span><span class="num" style="text-align:right">${(100*v/tot).toFixed(0)}%</span></div>`).join(''):'<span class="mute">Chưa có.</span>';
+  const rows=A.map(x=>({id:x.it.id,cls:x.it.cls,dist:x.it.dist,npts:x.it.npts,n:x.a.n,mean:x.a.mean,ok:x.a.n?(x.a.e.ok+x.a.e.prior)/x.a.n:null,spread:x.a.spread,rc:Object.entries(x.a.rc).sort((a,b)=>b[1]-a[1]).slice(0,2).map(e=>e[0]).join(', ')}));
+  rows.sort((a,b)=>{const p=a[sortKey],q=b[sortKey];if(p==null&&q==null)return 0;if(p==null)return 1;if(q==null)return -1;return (p<q?-1:p>q?1:0)*sortDir});
+  const H=[['id','Track'],['cls','Class'],['dist','Khoảng cách (m)',1],['npts','Point',1],['n','Lượt chấm',1],['mean','Độ khó TB',1],['ok','% đủ đk',1],['spread','Chênh lệch',1],['rc','Lý do chính']];
+  $('#allTbl').innerHTML=`<thead><tr>${H.map(([k,l,r])=>`<th class="${r?'r':''}" data-k="${k}">${l}${sortKey===k?(sortDir>0?' ↑':' ↓'):''}</th>`).join('')}</tr></thead><tbody>`+rows.map(r=>`<tr class="click" data-id="${esc(r.id)}"><td><b>${esc(r.id)}</b></td><td>${esc(r.cls)}</td><td class="r num">${r.dist}</td><td class="r num">${r.npts}</td><td class="r num">${r.n}</td><td class="r num">${r.mean==null?'—':r.mean.toFixed(2)}</td><td class="r num">${r.ok==null?'—':(100*r.ok).toFixed(0)+'%'}</td><td class="r num">${r.n>1?r.spread:'—'}</td><td>${esc(r.rc)}</td></tr>`).join('')+'</tbody>'}
+const scat=$('#scat svg');let SC=[];
+function drawScatter(pts){SC=pts||SC;const W=scat.clientWidth,H=scat.clientHeight;if(!W)return;const L=36,B=30,T=10,Rr=10,mx=Math.log10(Math.max(10,...SC.map(x=>x.it.npts||1)));
+  const X=v=>L+(W-L-Rr)*Math.log10(Math.max(1,v))/mx,Y=d=>T+(H-T-B)*(5-d)/4;const narrow=W<520;
+  let s=`<g stroke="var(--line)">${[1,2,3,4,5].map(d=>`<line x1="${L}" x2="${W-Rr}" y1="${Y(d)}" y2="${Y(d)}"/>`).join('')}</g>`;
+  s+=[1,2,3,4,5].map(d=>`<text x="${L-8}" y="${Y(d)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${d}</text>`).join('');
+  const ticks=[1,3,10,30,100,300,1000,3000].filter(v=>Math.log10(v)<=mx&&(!narrow||[1,10,100,1000].includes(v)));
+  s+=ticks.map(v=>`<text x="${X(v)}" y="${H-10}" text-anchor="middle" font-size="12" fill="var(--mute)">${v}</text>`).join('');
+  s+=SC.map(x=>{const j=((parseInt(x.it.id.slice(1))*37)%11-5)*.025;return `<circle cx="${X(x.it.npts).toFixed(1)}" cy="${Y(x.a.mean+j).toFixed(1)}" r="5" fill="${GCOL[x.it.grp]}" fill-opacity=".85" stroke="var(--card)" data-id="${esc(x.it.id)}" style="cursor:pointer"><title>${esc(x.it.id)} ${esc(x.it.cls)}: ${x.it.npts} point, độ khó ${x.a.mean.toFixed(2)}</title></circle>`}).join('');
+  if(!SC.length)s+=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="var(--mute)" font-size="14">Chưa có track nào được chấm</text>`;
+  scat.innerHTML=s}
+const roS=new ResizeObserver(()=>drawScatter());roS.observe($('#scat'));
+$('#scat').addEventListener('click',e=>{const c=e.target.closest('circle');if(c)go(c.dataset.id)});
+$('#v-tong-hop').addEventListener('click',e=>{const th=e.target.closest('th[data-k]');if(th){const k=th.dataset.k;sortDir=sortKey===k?-sortDir:-1;sortKey=k;renderSummary();return}const tr=e.target.closest('tr.click');if(tr)go(tr.dataset.id)});
+$('#bCsv').addEventListener('click',async()=>{const H=['track','rater','eligible','difficulty','parts','reasons','confidence','seconds','note','saved_at','class','class_group','distance_m','num_lidar_pts','dist_bin','pts_bin','weight','scene','ann_token','instance_token'];
+  const q=v=>{const s=String(v??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};const out=[H.join(',')];
+  for(const it of ITEMS)for(const {uid,r} of ratingsOf(it.id))out.push([it.id,names[uid]||uid,r.e,r.d||'',(r.parts||[]).join('|'),(r.reasons||[]).join('|'),r.conf,r.sec,r.note,r.at,it.cls,it.grp,it.dist,it.npts,it.dbin,it.pbin,it.weight,it.scene,it.ann,it.inst].map(q).join(','));
+  try{await navigator.clipboard.writeText(out.join('\n'));$('#csvSt').textContent=`Đã sao chép ${out.length-1} dòng. Dán vào Excel/Sheets hoặc lưu thành .csv.`}catch{$('#csvSt').textContent='Trình duyệt chặn sao chép. Hãy thử lại bằng cú bấm chuột.'}});
+
+/* ---------- định tuyến ---------- */
+const view=()=>{const h=location.hash.slice(1);return h==='tong-hop'||h==='huong-dan'?h:'danh-gia'};
+function go(id){location.hash=id}
+function route(){const v=view();for(const n of ['danh-gia','tong-hop','huong-dan'])$('#v-'+n).hidden=n!==v;
+  $$('.tabs a').forEach(a=>a.dataset.v===v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));if(!loaded)return;
+  if(v==='danh-gia'){const h=location.hash.slice(1);if(BY[h]&&h!==cur)open(h,false);else if(!cur&&list.length)open(list[0]);requestAnimationFrame(draw3d)}
+  if(v==='tong-hop')renderSummary()}
+window.addEventListener('hashchange',route);
+
+/* ---------- kho đánh giá chung ---------- */
+async function connect(){const t=setTimeout(()=>note('Chưa kết nối được kho đánh giá chung. Bạn vẫn xem được dữ liệu, nhưng chưa lưu được đánh giá.'),10000);
+  try{user=await claude.use('user');db=await claude.use('db')}catch{}
+  if(!db){clearTimeout(t);canWrite=false;note('Trang đang chạy ở chế độ chỉ xem (chưa đăng nhập hoặc không có kho dữ liệu). Mở trang từ link claude.ai khi đã đăng nhập để lưu đánh giá.');$('#meName').textContent='Chỉ xem';paintForm();return}
+  me=user?await user.id():null;
+  try{const cw=user?await user.can('data.write'):null;if(cw===false){canWrite=false;note('Bạn đang ở chế độ chỉ xem: xem được ảnh, point và kết quả tổng hợp nhưng chưa lưu được đánh giá. Muốn tham gia chấm, hãy liên hệ chủ trang để được mời.')}}catch{}
+  if(!me){canWrite=false;note('Không xác định được tài khoản của bạn nên chưa lưu được đánh giá.')}
+  try{if(me){const p=await user.me();$('#meName').textContent=p&&p.name?p.name:'Bạn'}}catch{$('#meName').textContent='Bạn'}
+  paintForm();
+  db.collection('ratings').onSnapshot(async snap=>{if(!snap.metadata.fromCache){clearTimeout(t);note(canWrite?'':$('#note').textContent)}
+    const next={};for(const d of snap.docs){const v=d.data();if(v&&typeof v.items==='object'&&v.items)next[d.id]={items:v.items,updatedAt:v.updatedAt}}
+    ALL=next;try{const ps=await user.profiles(Object.keys(ALL));for(const u in ps)names[u]=ps[u]&&ps[u].name||''}catch{}
+    progress();const keep=$('#rows').scrollTop;buildList();$('#rows').scrollTop=keep;if(cur&&!writing){renderOthers();if(!draftDirty())loadDraft()}
+    if(view()==='tong-hop')renderSummary()},
+    err=>{clearTimeout(t);note('Mất kết nối tới kho đánh giá chung'+(err&&err.code==='revoked'?'.':', tải lại trang sau ít phút.'))})}
+/* ---------- Google Sheets (bản github.io) ---------- */
+let BACK='none',rater=null,pollT=null;const CFG=window.M45_CONFIG||{};
+function loadRater(){try{rater=JSON.parse(localStorage.getItem('m45_rater')||'null')}catch{rater=null}
+  if(!rater||!/^r[a-z0-9]{10,30}$/.test(rater.id||'')){rater={id:'r'+Math.random().toString(36).slice(2,10)+Date.now().toString(36),name:'',code:''};storeRater()}me=rater.id}
+function storeRater(){try{localStorage.setItem('m45_rater',JSON.stringify(rater))}catch{}}
+function showMe(){$('#meName').textContent=rater&&rater.name?rater.name:'Đặt tên người chấm';$('#meName').classList.add('on')}
+let dlgRes=null;
+function askRater(){return new Promise((ok,no)=>{dlgRes={ok,no};$('#dName').value=rater.name||'';$('#dCode').value=rater.code||'';$('#dCodeL').hidden=!CFG.requireCode;$('#dErr').textContent='';$('#ov').hidden=false;$('#dName').focus()})}
+$('#dlg').addEventListener('submit',e=>{e.preventDefault();const n=$('#dName').value.trim().slice(0,40);if(!n){$('#dErr').textContent='Hãy nhập tên.';return}
+  if(CFG.requireCode&&!$('#dCode').value.trim()){$('#dErr').textContent='Hãy nhập mã nhóm.';return}
+  rater.name=n;rater.code=$('#dCode').value.trim();storeRater();showMe();$('#ov').hidden=true;if(dlgRes){dlgRes.ok();dlgRes=null}});
+$('#dCancel').addEventListener('click',()=>{$('#ov').hidden=true;if(dlgRes){dlgRes.no({code:'cancel'});dlgRes=null}});
+$('#meName').addEventListener('click',()=>{if(BACK==='sheet')askRater().catch(()=>{})});
+async function sheetList(){try{const res=await fetch(CFG.sheetUrl+'?action=list&t='+Date.now(),{redirect:'follow'});const j=await res.json();if(!j.ok)throw 0;
+  const next={};for(const w of j.rows||[]){const rid=String(w.rid||''),pid=String(w.pid||'');if(!rid||!BY[pid])continue;
+    (next[rid]=next[rid]||{items:{}}).items[pid]={e:String(w.e||''),d:Number(w.d)||0,parts:String(w.parts||'').split('|').filter(Boolean),reasons:String(w.reasons||'').split('|').filter(Boolean),conf:String(w.conf||''),note:String(w.note||''),sec:Number(w.sec)||0,at:String(w.at||'')};
+    if(w.name)names[rid]=String(w.name)}
+  ALL=next;note('');progress();const keep=$('#rows').scrollTop;buildList();$('#rows').scrollTop=keep;if(cur&&!writing){renderOthers();if(!draftDirty())loadDraft()}
+  if(view()==='tong-hop')renderSummary()}
+  catch{note('Chưa đọc được Google Sheet. Bạn vẫn xem được dữ liệu; trang sẽ tự thử lại sau 30 giây.')}}
+async function sheetSave(id,r){let j;
+  try{const res=await fetch(CFG.sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},redirect:'follow',
+    body:JSON.stringify({action:'save',rid:rater.id,name:rater.name,code:rater.code||'',pid:id,e:r.e,d:r.d,parts:r.parts.join('|'),reasons:r.reasons.join('|'),conf:r.conf,note:r.note,sec:r.sec,at:r.at})});j=await res.json()}
+  catch{throw {code:'net'}}
+  if(!j||!j.ok)throw {code:j&&j.error==='code'?'code':'sheet',msg:j&&j.error}
+  names[rater.id]=rater.name}
+function startSheet(){BACK='sheet';loadRater();showMe();canWrite=true;paintForm();sheetList();
+  pollT=setInterval(()=>{if(!document.hidden&&!writing)sheetList()},30000)}
+function draftDirty(){const r=myItems()[cur];if(!draft)return false;if(!r)return !!(draft.e||draft.d||draft.parts.length||draft.reasons.length||draft.note);return r.e!==draft.e||r.d!==draft.d||r.note!==draft.note||(r.reasons||[]).join()!==draft.reasons.join()||(r.parts||[]).join()!==draft.parts.join()||(r.conf||'')!==draft.conf}
+
+/* ---------- khởi động ---------- */
+async function boot(){buildForm();note('Đang tải dữ liệu 200 track…');
+  let data=null;
+  if(location.protocol!=='file:'){try{const res=await fetch('items.json');if(!res.ok)throw 0;const rd=res.body.getReader();const chunks=[];let got=0;
+    for(;;){const {done,value}=await rd.read();if(done)break;chunks.push(value);got+=value.length;note(`Đang tải dữ liệu 200 track… ${(got/1048576).toFixed(1)} MB`)}
+    data=JSON.parse(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()))}catch(e){data=null}}
+  if(!data)data=await new Promise(ok=>{const sc=document.createElement('script');sc.src='items.js';sc.onload=()=>ok(window.M45_DATA||null);sc.onerror=()=>ok(null);document.head.appendChild(sc)});
+  if(!data||!Array.isArray(data.items)){note('Không tải được dữ liệu: cần items.json (hoặc items.js khi mở file trực tiếp) nằm cùng thư mục với index.html.');return}
+  ITEMS=data.items;if(data.meta&&data.meta.sprite)SPR=data.meta.sprite;for(const it of ITEMS)BY[it.id]=it;
+  note('');const gs=[...new Set(ITEMS.map(i=>i.grp))];$('#fGrp').insertAdjacentHTML('beforeend',gs.map(g=>`<option value="${esc(g)}">${esc(GRP[g]||g)}</option>`).join(''));
+  loaded=true;buildList();progress();route();
+  if(typeof claude!=='undefined'&&claude.use){BACK='claude';connect()}else if(CFG.sheetUrl){startSheet()}else{canWrite=false;$('#meName').textContent='Chỉ xem';note('Đang mở file trên máy (ngoài claude.ai): xem được đầy đủ nhưng không lưu được đánh giá vào kho chung. Muốn chấm, hãy mở trang qua link claude.ai.');paintForm()}}
+boot();
+}
+</script>
+</body>
+</html>
