@@ -43,7 +43,7 @@ button{cursor:pointer}
 </style>
 <header class="top">
   <h1>M45 · Đánh giá độ khó cuboid <small>nuScenes v1.0-mini (CC BY-NC-SA 4.0) · 200 track pilot</small></h1>
-  <nav class="tabs"><a href="#danh-gia" data-v="danh-gia">Đánh giá</a><a href="#tong-hop" data-v="tong-hop">Tổng hợp</a><a href="#huong-dan" data-v="huong-dan">Hướng dẫn</a></nav>
+  <nav class="tabs"><a href="#danh-gia" data-v="danh-gia">Đánh giá</a><a href="#tong-hop" data-v="tong-hop">Tổng hợp</a><a href="#xep-hang" data-v="xep-hang">Xếp hạng</a><a href="#dong-thuan" data-v="dong-thuan">Đồng thuận</a><a href="#auto-human" data-v="auto-human">Auto and human label</a><a href="#huong-dan" data-v="huong-dan">Hướng dẫn</a></nav>
   <div class="me"><button id="meName" class="mebtn" title="Đổi tên người chấm">Đang kết nối…</button><span id="mode" class="mode"></span><span class="bar"><i id="meBar" style="width:0"></i></span><span class="num" id="meCount">0/200</span></div>
 </header>
 <div class="note" id="note"></div>
@@ -69,7 +69,9 @@ button{cursor:pointer}
     <div class="filters">
       <select id="fGrp" aria-label="Nhóm class"><option value="">Mọi nhóm class</option></select>
       <select id="fDist" aria-label="Khoảng cách"><option value="">Mọi khoảng cách</option><option>0-15</option><option>15-30</option><option>30+</option></select>
-      <select id="fState" aria-label="Trạng thái"><option value="all">Tất cả</option><option value="todo">Tôi chưa đánh</option><option value="done">Tôi đã đánh</option><option value="few">Chưa đủ 2 người</option><option value="dis">Đang bất đồng</option></select>
+      <select id="fState" aria-label="Trạng thái"><option value="all">Tất cả</option><option value="todo">Tôi chưa đánh</option><option value="done">Tôi đã đánh</option><option value="few">Chưa đủ 2 người</option><option value="dis">Đang bất đồng</option><option value="mine">Được giao cho tôi (tab Đồng thuận)</option><option value="calib">Bộ calibration (10)</option><option value="box">Đã có cuboid</option></select>
+      <select id="fRc" aria-label="Reason code"><option value="">Mọi reason code</option><option value="H4">Thí nghiệm H4 (40 track)</option></select>
+      <select id="fSort" aria-label="Sắp xếp"><option value="id">Sắp theo mã track</option><option value="score">Điểm khó cao → thấp</option><option value="npts">Ít point → nhiều</option></select>
       <span class="cnt" id="fCount"></span>
     </div>
     <div class="rows" id="rows"></div>
@@ -100,7 +102,12 @@ button{cursor:pointer}
 .strip figure.cur .img{outline:2px solid var(--coral)}
 .fig3{position:relative;height:420px;background:#0c1f1b;border-radius:8px;overflow:hidden;touch-action:none;cursor:grab}
 .fig3 canvas{position:absolute;inset:0;width:100%;height:100%}
-.fig3 .hud{position:absolute;left:10px;bottom:8px;font-size:12px;color:#9fc4b8;pointer-events:none}
+.h4b{border:1px solid var(--coral);background:light-dark(#fff3ef,#2a1612);border-radius:9px;padding:9px 11px;font-size:13px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.h4b b{color:var(--coral)}
+.seg button:disabled{opacity:.45;cursor:not-allowed}
+.chipc{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;background:var(--chip);margin:2px 4px 2px 0}.chipc.hot{background:#ffd9cf;color:#7a2210}
+.edp{border:1px solid #ffd23f;background:light-dark(#fffbe6,#2a2508);border-radius:9px;padding:10px 12px;display:grid;gap:6px;font-size:13px}.edp label{display:flex;gap:8px;align-items:center}.edp input[type=range]{flex:1}
+.sel{padding:6px 8px;border-radius:7px;border:1px solid var(--line);background:var(--bg);font-size:13px;min-height:34px}
+.fig3 .hud{position:absolute;left:10px;right:110px;bottom:8px;font-size:12px;color:#9fc4b8;pointer-events:none}
 .seg{display:flex;flex-wrap:wrap;gap:4px}
 .seg button{border:1px solid var(--line);background:var(--chip);border-radius:7px;padding:6px 10px;font-size:13px;min-height:36px}
 .seg button[aria-pressed=true]{background:var(--band);color:#fff;border-color:var(--band)}
@@ -123,8 +130,12 @@ details.gt{padding:0 16px}details.gt summary{padding:12px 0;font-weight:600;curs
       <div class="panel box">
         <h3>Point LiDAR quanh object <span class="mute" style="font:500 12px Inter">kéo để xoay · cuộn để phóng</span></h3>
         <div class="fig3" id="fig3"><canvas id="cv"></canvas><div class="hud" id="hud"></div></div>
+        <div class="h4b" id="h4b" hidden></div>
+        <div class="seg" id="swp" role="group" aria-label="Số sweep"><button data-s="1" aria-pressed="true">1 sweep (key-frame)</button><button data-s="10">10 sweep, bù ego-motion</button></div>
         <div class="seg" id="views"><button data-p="sensor" aria-pressed="true">Nhìn từ cảm biến</button><button data-p="bev">Từ trên xuống</button><button data-p="side">Bên hông</button></div>
         <div class="seg"><label class="tog"><input type="checkbox" id="tGt"> Box GT (phím G)</label><label class="tog"><input type="checkbox" id="tCrop"> Vùng crop 1,5×</label></div>
+        <div class="seg"><label class="tog"><input type="checkbox" id="tRf" checked> Box refit</label><select id="rfVar" class="sel" aria-label="Biến thể refit"><option value="crop_lshape_prior">L-shape + prior</option><option value="crop_lshape_data">L-shape chỉ dữ liệu</option><option value="crop_minrect_prior">Min-rect + prior</option><option value="crop_minrect_data">Min-rect chỉ dữ liệu</option><option value="trap_lshape_prior">Trap: L-shape + prior</option></select><label class="tog"><input type="checkbox" id="tAuto" checked> Box Auto</label><label class="tog"><input type="checkbox" id="tOth"> Cuboid người khác</label><span class="mute" style="font-size:12px">hiện sau khi bạn đã lưu track này</span></div>
+        <div class="edp" id="edp" hidden><b>Gán cuboid blind · nhìn từ trên xuống</b><span class="mute">Kéo trong box để di chuyển, kéo chấm ở giữa cạnh để đổi dài/rộng, kéo chấm tròn phía trước để xoay. Đáy và chiều cao chỉnh bằng thanh trượt.</span><label>Đáy (z) <input type="range" id="edZ" min="-4" max="2" step="0.02"> <output id="edZo"></output></label><label>Chiều cao <input type="range" id="edH" min="0.2" max="5" step="0.02"> <output id="edHo"></output></label><span class="num" id="edInfo"></span><label class="tog"><input type="checkbox" id="edU"> Không chắc</label><span style="display:flex;gap:6px"><button class="btn" id="edReset" type="button">Đặt lại</button><button class="btn pri" id="edDone" type="button">Xong</button></span></div>
         <h3 style="margin-top:4px">Các frame khác của track <span class="mute" id="trkInfo" style="font:500 12px Inter"></span></h3>
         <div class="strip" id="strip"></div>
       </div>
@@ -132,6 +143,7 @@ details.gt{padding:0 16px}details.gt summary{padding:12px 0;font-weight:600;curs
     <details class="panel gt" id="gtBox">
       <summary>Thông số GT và chuỗi số point theo track <span class="mute" style="font-weight:400">(nên đánh giá xong rồi mới mở)</span></summary>
       <div class="kv" id="kv"></div>
+      <div class="scroll" style="padding-bottom:10px"><table class="t" id="rfTbl"></table></div>
       <div class="spark" id="spark"></div>
       <p class="mute" style="font-size:12px;margin:6px 0 14px">Cột: num_lidar_pts từng frame của track (thang căn bậc hai). Cột coral là frame đang đánh giá.</p>
     </details>
@@ -170,6 +182,7 @@ textarea{width:100%;min-height:64px;border:1px solid var(--line);border-radius:8
     <div class="q"><b>3. Thành phần khó ước lượng nhất</b><div class="chips" id="qP"></div></div>
     <div class="q"><b>4. Lý do (reason code)</b><div class="chips" id="qR"></div></div>
     <div class="q"><b>5. Mức tự tin</b><div class="chips" id="qC"></div></div>
+    <div class="q"><b>6. Cuboid blind (pilot 6.6)</b><div class="cub" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span id="cubSt" style="font-size:13px">Chưa đặt cuboid</span><button class="btn" id="bCub" type="button">Gán cuboid</button></div><p class="mute" id="cubRes" style="margin:0;font-size:12px"></p></div>
     <div class="q"><b>Ghi chú</b><textarea id="qN" placeholder="Vd: chỉ thấy đuôi xe, đầu xe bị xe tải che"></textarea></div>
     <div class="save"><button class="btn pri" id="bSave">Lưu &amp; sang track tiếp</button><span class="status" id="st">Ctrl+Enter để lưu</span></div>
     <div class="others" id="others"></div>
@@ -229,6 +242,69 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}
 .guide table{border-collapse:collapse;font-size:14px;width:100%}.guide td,.guide th{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
 .guide code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:13px}
 </style>
+<style>
+.rkctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:14px}
+.rkctl select{padding:7px 9px;border-radius:8px;border:0;font-size:14px;min-height:36px;background:var(--lime);color:var(--band)}
+.rkctl .tog{color:var(--lime)}.lead .ldef{margin:0;font-size:13px;opacity:.85;max-width:90ch}
+.cf{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 52px;gap:8px;align-items:center;font-size:13px;margin:4px 0}
+.cfb{position:relative;height:12px;background:var(--chip);border-radius:4px}.cfb i{position:absolute;top:0;bottom:0;border-radius:4px}
+.cfb::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--mute)}
+.cf .num{text-align:right}
+</style>
+<main id="v-xep-hang" class="sum" hidden>
+  <section class="lead">
+    <h2 id="rkTitle">Đang tính…</h2>
+    <div class="kpis" id="rkKpis"></div>
+    <div class="rkctl"><label>Nhãn hard tạm: <select id="rkThr"><option value="3">độ khó TB ≥ 3</option><option value="4" selected>độ khó TB ≥ 4</option><option value="5">độ khó TB = 5</option></select></label>
+      <label class="tog"><input type="checkbox" id="rkNo" checked> tính cả đa số "Không đủ điều kiện"</label>
+      <label>Nguồn nhãn hard: <select id="rkSrc"><option value="union" selected>Hợp nguồn theo spec §4 (refit + cuboid + track)</option><option value="auto">Auto label (máy, 10 sweep)</option><option value="refit">Refit</option><option value="cuboid">Cuboid người gán blind</option><option value="rating">Độ khó người chấm (tạm)</option></select></label>
+      <label>IoU &lt; <select id="rkIou"><option>0.3</option><option selected>0.5</option><option>0.7</option></select></label><label>hoặc yaw &gt; <select id="rkYaw"><option>20</option><option selected>30</option><option>45</option></select>°</label></div>
+    <p class="ldef" id="rkDef"></p>
+  </section>
+  <div class="grid2">
+    <section class="panel card"><h3>Đường precision–recall (task 7.6)</h3><p class="mute" id="prTxt"></p><div class="fig" id="prFig"><svg></svg></div><div class="legend" id="prLeg"></div></section>
+    <section class="panel card"><h3>So sánh cách xếp hạng (H3)</h3><div class="scroll"><table class="t" id="rkTbl"></table></div>
+      <h3 style="margin-top:8px">Baseline luật: num_lidar_pts &lt; ngưỡng (task 7.4)</h3><div class="scroll"><table class="t" id="ruleTbl"></table></div></section>
+  </div>
+  <div class="grid2">
+    <section class="panel card"><h3>Feature nào đẩy điểm khó (task 7.7)</h3><div id="coef"></div></section>
+    <section class="panel card"><h3>H1 · H2: density có thêm thông tin ngoài khoảng cách?</h3><div class="scroll"><table class="t" id="corrTbl"></table></div><p class="mute" id="corrTxt"></p></section>
+  </div>
+  <div class="grid2">
+    <section class="panel card"><h3>Error refit trên 200 object (task 5.1) và trap test (task 5.3)</h3><p class="mute" id="rfTxt"></p><div class="scroll"><table class="t" id="rfSum"></table></div></section>
+    <section class="panel card"><h3>Spearman theo nhóm class: density ~ error refit (REQ-04)</h3><p class="mute">Biến thể refit chọn ở khung point (mặc định L-shape + prior). CI 95% bootstrap 500 lần.</p><div class="scroll"><table class="t" id="clsTbl"></table></div></section>
+  </div>
+
+  <section class="panel card"><h3>H4: chấm bằng 1 sweep hay 10 sweep (task 6.7 · 7.9)</h3><p class="mute" id="h4Txt"></p><div class="scroll" style="max-height:420px;overflow:auto"><table class="t stack" id="h4Tbl"></table></div></section>
+  <section class="panel card"><h3 style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">Hard case xếp theo điểm khó (task 7.8)
+      <span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" id="bHcDl">Tải hard_cases.csv</button><button class="btn" id="bHcCp">Sao chép hard_cases.csv</button></span></h3>
+    <p class="mute" id="hcSt">40 track điểm cao nhất. File CSV có đủ 200 track với difficulty_score, score_version, reason_codes và nguồn nhãn. Bấm một dòng để mở track.</p>
+    <div class="scroll"><table class="t stack" id="hcTbl"></table></div></section>
+</main>
+
+<main id="v-dong-thuan" class="sum" hidden>
+  <section class="lead"><h2 id="agTitle">Đang tính…</h2><div class="kpis" id="agKpis"></div>
+    <div class="rkctl"><label>Tôi là: <select id="who"></select></label></div></section>
+  <div class="grid2">
+    <section class="panel card"><h3>Phân công 2 người / object (task 6.3)</h3><p class="mute" id="asTxt"></p><div class="scroll"><table class="t stack" id="asTbl"></table></div>
+      <p id="myTasks" style="font-size:14px;margin:4px 0"></p>
+      <span><button class="btn" id="bAsDl">Tải assignment.csv</button> <button class="btn" id="bAsCp">Sao chép assignment.csv</button> <span class="mute" id="asSt"></span></span></section>
+    <section class="panel card"><h3>Bộ calibration 10 object, cả 4 người chấm (task 6.4)</h3><p class="mute">Chọn phân tầng: mỗi nhóm class lấy 1 object 1–5 point và 1 object ≥ 21 point. Mỗi cột là độ khó người đó chấm; "·" là chưa chấm.</p><div class="scroll"><table class="t" id="calTbl"></table></div></section>
+  </div>
+  <section class="panel card"><h3>Cuboid blind: lệch so với GT và giữa các người gán (task 6.8)</h3><p class="mute">IoU giữa người gán là trung bình IoU 3D của mọi cặp box cùng một object; hard theo spec khi IoU giữa 2 người &lt; 0,5.</p><div class="scroll"><table class="t stack" id="boxTbl"></table></div></section>
+</main>
+
+<main id="v-auto-human" class="sum" hidden>
+  <section class="lead"><h2 id="ahTitle">Đang tải…</h2><div class="kpis" id="ahKpis"></div>
+    <p class="ldef" style="margin:0;font-size:13px;opacity:.85;max-width:90ch">Mỗi track có một cuboid <b>Auto</b> do máy gán (L-shape + kích thước điển hình của category, gộp 10 sweep cho vật đứng yên, point lấy trong vùng 1,5× box GT có lẫn nhiễu) đặt cạnh đánh giá và cuboid của người. Box Auto luôn ghi nguồn "auto", không trộn vào số liệu của người gán.</p></section>
+  <section class="panel card"><h3>Auto, refit và người gán: IoU theo số point</h3><div class="scroll"><table class="t" id="ahBins"></table></div></section>
+  <section class="panel card"><h3 style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">Bảng Auto and human label · 200 track
+      <span style="display:flex;gap:6px;flex-wrap:wrap"><select id="ahF" class="sel" aria-label="Lọc"><option value="all">Tất cả</option><option value="dis">Máy và người bất đồng về hard</option><option value="ahard">Máy: hard</option><option value="hhard">Người: hard (độ khó ≥ 4 hoặc không đủ đk)</option><option value="box">Có cuboid người gán</option></select>
+      <button class="btn" id="bAhDl">Tải auto_and_human_label.csv</button><button class="btn" id="bAhCp">Sao chép CSV</button></span></h3>
+    <p class="mute"><span id="ahCount"></span>. Ngưỡng hard của máy theo lựa chọn ở tab Xếp hạng (mặc định IoU &lt; 0,5 hoặc yaw &gt; 30°). Bấm tiêu đề cột để sắp xếp, bấm dòng để mở track. <span id="ahSt"></span></p>
+    <div class="scroll"><table class="t stack" id="ahTbl"></table></div></section>
+</main>
+
 <main id="v-huong-dan" class="guide" hidden>
   <h2>Cách đánh giá một track</h2>
   <p>Mỗi mục là <b>một object ở một frame của một track</b>, lấy từ mẫu pilot phân tầng của M45 (200 track, 10 scene, mỗi track 1 object). Câu hỏi cần trả lời: <b>chỉ nhìn point LiDAR (và ảnh làm tham chiếu), một annotator có đặt được cuboid đúng không, và khó đến mức nào?</b></p>
@@ -247,8 +323,28 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}
   <p><b>Đủ</b>: đặt được cuboid chủ yếu từ point. <b>Đủ nhưng dựa prior</b>: vẫn gán được nhờ kích thước điển hình của class, ảnh camera hoặc frame lân cận của track. <b>Không đủ</b>: nên bỏ qua hoặc gắn cờ ignore trong guideline CVAT.</p>
   <h3>Reason code</h3>
   <table id="rcTbl"></table>
+  <h3>Thí nghiệm H4: 1 sweep so với 10 sweep</h3>
+  <p>LiDAR quét 20 lần/giây, nhưng nuScenes chỉ gán nhãn ở key-frame (2 lần/giây). Chế độ <b>10 sweep</b> gộp key-frame với 9 lần quét trước đó (tổng khoảng 0,45 giây) trong <code>data/nuscenes/sweeps/LIDAR_TOP</code>, đã bù chuyển động của xe ego. Vật đứng yên nhờ vậy có nhiều point hơn khoảng 9 lần. Vật đang chạy sẽ bị kéo vệt, vì chỉ bù chuyển động của xe ego chứ không bù chuyển động của vật.</p>
+  <p>40 track (đánh dấu <b>H4</b> trong danh sách) được chọn phân tầng theo nhóm class × số point. Mỗi người chọn nhóm <b>A</b> hoặc <b>B</b> một lần. Nhóm A chấm track H4 thứ chẵn ở 10 sweep và thứ lẻ ở 1 sweep; nhóm B làm ngược lại. Nhờ vậy mỗi track có đánh giá ở cả hai điều kiện, do hai người khác nhau chấm. Chế độ bị khoá tới khi lưu. Tab Xếp hạng so sánh độ khó và thời gian bằng Wilcoxon cặp.</p>
+  <h3>Feature và reason code tính sẵn</h3>
+  <table><tr><th>Feature</th><th>Cách tính</th></tr>
+  <tr><td>Số tia chạm vật</td><td>Số giá trị ring khác nhau của point nằm trong box.</td></tr>
+  <tr><td>Số mặt nhìn thấy / có point</td><td>Mặt bên quay về phía cảm biến (cộng mặt trên khi cảm biến cao hơn nóc); mặt "có point" khi ít nhất 3 point nằm sát mặt đó.</td></tr>
+  <tr><td>Point kỳ vọng, occlusion_ratio</td><td>Số tia dọc (góc dọc của box / 1,33°) × số cột ngang (độ rộng góc / 0,33°); occlusion_ratio = số point thực tế / kỳ vọng. Thấp nghĩa là bị che hoặc phản xạ kém.</td></tr>
+  <tr><td>Cờ track</td><td>Biến thiên kích thước &gt; 5%, yaw nhảy &gt; 30° giữa 2 key-frame (trừ người đi bộ), hoặc tâm lệch &gt; 0,5 m so với trung điểm 2 frame kề.</td></tr></table>
+  <p>Reason code v0 gắn theo ngưỡng trong <code>configs/default.yaml</code> (mục <code>reason_codes</code>): LOW_PTS khi &lt; 10 point, SINGLE_FACE khi ≤ 1 mặt có point, OCCLUDED khi occlusion_ratio &lt; 0,3, FAR_RANGE khi xa hơn 40 m hoặc 80% giới hạn của class, TRACK_INCONSISTENT, NIGHT_RAIN. Bộ lọc reason code trong danh sách dùng cả mã tính sẵn lẫn mã người chấm chọn.</p>
+  <h3>Gán cuboid blind (pilot 6.6)</h3>
+  <p>Trong phiếu, mục 6 bấm <b>Gán cuboid</b>: khung point chuyển sang nhìn từ trên xuống, box GT bị ẩn ở cả khung point lẫn ảnh camera. Box khởi tạo theo kích thước điển hình của category và đặt ở giữa các point. Kéo trong box để di chuyển, kéo chấm ở giữa cạnh để đổi dài/rộng, kéo chấm tròn phía trước để xoay; đáy và chiều cao chỉnh bằng thanh trượt. Tick <b>Không chắc</b> khi phải đoán. Bấm <b>Xong</b> rồi lưu phiếu như bình thường. Thời gian gán được ghi riêng.</p>
+  <p>IoU 3D, lệch tâm, lệch yaw so với GT chỉ hiện sau khi lưu. Box refit và cuboid của người khác cũng chỉ hiện sau khi bạn đã lưu track đó.</p>
+  <h3>Refit và trap test (task 5.1, 5.3)</h3>
+  <p>Refit mô phỏng một annotator chỉ nhìn point: lấy point trong vùng 1,5× box GT (giữ cả nhiễu), bỏ mặt đất, rồi fit L-shape hoặc hình chữ nhật nhỏ nhất trên BEV; biến thể "+ prior" kéo dài phía xa cảm biến tới kích thước điển hình của category. Trap test fit lại chỉ với point trong box GT để đo mức lạc quan giả.</p>
+  <h3>Tab Đồng thuận</h3>
+  <p>Krippendorff α cho độ khó (ordinal) và đủ điều kiện (nominal) trên các object có ≥ 2 người chấm; IoU giữa các người gán cuboid. Bảng phân công giao thêm track sao cho mỗi object có 2 người, bộ calibration 10 object cả nhóm cùng chấm. Chọn <b>Tôi là</b> rồi dùng bộ lọc "Được giao cho tôi" trong danh sách.</p>
+  <h3>Tab Xếp hạng</h3>
+  <p>So sánh 3 cách xếp hạng trên cùng nhãn hard: score logistic nhiều feature (đánh giá out-of-fold, chia 5 nhóm theo scene), baseline số point, baseline khoảng cách. Chỉ số gồm PR-AUC, precision@K, recall@K, "% hard trong top-K xe con", có CI 95% bootstrap. Nhãn hard hiện tạm lấy từ đánh giá của người (độ khó trung bình ≥ 4 hoặc đa số chọn "Không đủ điều kiện"); khi có IoU từ refit và pilot CVAT sẽ thay bằng định nghĩa trong <code>docs/metric_spec.md</code>.</p>
+
   <h3>Phím tắt</h3>
-  <p><code>←</code> <code>→</code> chuyển track · <code>1</code>–<code>5</code> độ khó · <code>Q</code> <code>W</code> <code>E</code> đủ điều kiện · <code>G</code> bật/tắt box GT · <code>Ctrl+Enter</code> lưu và sang track tiếp.</p>
+  <p><code>←</code> <code>→</code> chuyển track · <code>1</code>–<code>5</code> độ khó · <code>Q</code> <code>W</code> <code>E</code> đủ điều kiện · <code>G</code> bật/tắt box GT · <code>M</code> đổi 1 / 10 sweep (trừ track H4 chưa chấm) · <code>Ctrl+Enter</code> lưu và sang track tiếp.</p>
   <h3>Dữ liệu</h3>
   <p class="mute">Ảnh camera và point LiDAR lấy từ bộ nuScenes v1.0-mini (Motional, <a href="https://www.nuscenes.org/">nuscenes.org</a>), dùng theo giấy phép CC BY-NC-SA 4.0: chỉ cho mục đích phi thương mại, ghi nguồn. Trang này là công cụ nghiên cứu của nhóm M45, không chỉnh sửa dữ liệu gốc ngoài việc cắt ảnh và trích point quanh object.</p>
   <p class="mute">Ai mở được trang đều xem được đánh giá và tên người chấm. Bản trên claude.ai lưu vào kho chung của artifact: chỉ người đăng nhập và được cấp quyền chấm mới lưu được. Bản trên github.io lưu vào Google Sheet của nhóm: ai nhập tên (và mã nhóm nếu chủ trang đặt) đều chấm được. Mỗi người chỉ sửa đánh giá của mình trên trình duyệt đã dùng để chấm.</p>
@@ -280,11 +376,17 @@ function agg(id){const rs=ratingsOf(id),ds=rs.map(x=>x.r.d).filter(d=>d>=1);cons
   const eSet=new Set(rs.map(x=>x.r.e));return {n:rs.length,mean,spread,e,rc,dis:rs.length>1&&(spread>=2||eSet.size>1)}}
 
 /* ---------- danh sách ---------- */
-function buildList(){const g=$('#fGrp').value,d=$('#fDist').value,s=$('#fState').value,mine=myItems();
-  list=ITEMS.filter(it=>(!g||it.grp===g)&&(!d||it.dbin===d)&&(s==='all'||(s==='todo'&&!mine[it.id])||(s==='done'&&mine[it.id])||(s==='few'&&ratingsOf(it.id).length<2)||(s==='dis'&&agg(it.id).dis))).map(it=>it.id);
+function buildList(){const g=$('#fGrp').value,d=$('#fDist').value,s=$('#fState').value,rc=$('#fRc').value,so=$('#fSort').value,mine=myItems();
+  const hasRc=it=>!rc||(rc==='H4'?it.h4:((it.rc||[]).includes(rc)||ratingsOf(it.id).some(x=>(x.r.reasons||[]).includes(rc))));
+  let L=ITEMS.filter(it=>(!g||it.grp===g)&&(!d||it.dbin===d)&&hasRc(it)&&(s==='all'||(s==='todo'&&!mine[it.id])||(s==='done'&&mine[it.id])||(s==='few'&&ratingsOf(it.id).length<2)||(s==='dis'&&agg(it.id).dis)||(s==='mine'&&assignedTo(whoami()).includes(it.id))||(s==='calib'&&calibSet().includes(it.id))||(s==='box'&&boxesOf(it.id).length>0)));
+  if(so==='npts')L=[...L].sort((a,b)=>a.npts-b.npts);else if(so==='score'){const S=scoreMap();L=[...L].sort((a,b)=>(S[b.id]??-1)-(S[a.id]??-1))}
+  list=L.map(it=>it.id);
   $('#fCount').textContent=`${list.length} track`;
-  $('#rows').innerHTML=list.map(id=>{const it=BY[id],a=agg(id);return `<button class="row" data-id="${esc(id)}" aria-current="${id===cur}"><b>${esc(id)}</b><span>${esc(it.cls)}<br><span class="cnt">${esc(it.scene)} · ${esc(it.dbin)} m</span></span><span title="${a.n} lượt đánh giá"><span class="dot ${mine[id]?'on':''}"></span> <span class="cnt">${a.n}</span></span></button>`}).join('')}
-function progress(){const n=Object.keys(myItems()).length;$('#meCount').textContent=`${n}/${ITEMS.length}`;$('#meBar').style.width=(100*n/Math.max(ITEMS.length,1))+'%'}
+  $('#rows').innerHTML=list.map(id=>{const it=BY[id],a=agg(id);return `<button class="row" data-id="${esc(id)}" aria-current="${id===cur}"><b>${esc(id)}</b><span>${esc(it.cls)}<br><span class="cnt">${esc(it.scene)} · ${esc(it.dbin)} m${it.h4?' · H4':''}</span></span><span title="${a.n} lượt đánh giá"><span class="dot ${mine[id]?'on':''}"></span> <span class="cnt">${a.n}</span></span></button>`}).join('')}
+function progress(){const N=Math.max(ITEMS.length,1),cov=ITEMS.filter(it=>ratingsOf(it.id).length>0).length,two=ITEMS.filter(it=>ratingsOf(it.id).length>=2).length;
+  let w='';try{w=whoami()}catch{}const mine=new Set([...Object.keys(myItems()),...(w&&ALL[w]&&w!==me?Object.keys(ALL[w].items||{}):[])]).size;
+  const who=w&&names[w]?names[w].split(' ').pop():'bạn';$('#meCount').textContent=`Nhóm ${cov}/${ITEMS.length} · ${who} ${mine}`;
+  $('#meCount').title=`${cov} track đã có ít nhất 1 người chấm, ${two} track có từ 2 người; ${who} đã chấm ${mine} track`;$('#meBar').style.width=(100*cov/N)+'%'}
 
 /* ---------- mở 1 object ---------- */
 function open(id,push=true){if(!BY[id])return;cur=id;const it=BY[id];tOpen=Date.now();
@@ -301,31 +403,39 @@ function open(id,push=true){if(!BY[id])return;cur=id;const it=BY[id];tOpen=Date.
   $('#strip').innerHTML=all.map(t=>t.cur?`<figure class="cur"><div class="img"><div class="sp" style="${it.cam?bg(id,it.cam.crop_r):''}"></div></div><figcaption>frame ${t.i+1} · đang xét</figcaption></figure>`:`<figure><div class="img"><div class="sp" style="${bg(id,t.r)}"></div><svg viewBox="0 0 ${t.px} ${t.px}">${poly(t.uv)}</svg></div><figcaption>frame ${t.i+1}</figcaption></figure>`).join('');
   $('#trkInfo').textContent=`${it.track.len} frame (~${(it.track.len/2).toFixed(0)} s)`;
   $('#gtBox').open=false;$('#tGt').checked=false;renderKV(it);
-  prep3d(it);setView('sensor');
+  applySweepMode(it);prep3d(it);initED(it);setView('sensor');renderRefitPanel();
   loadDraft();renderOthers()}
 let SPR=[800,850];
 function bg(id,[x,y,w,h]){const [W,H]=SPR;return `background-image:url(sprites/${encodeURIComponent(id)}.jpg);background-size:${W/w*100}% auto;background-position:${W===w?0:x/(W-w)*100}% ${H===h?0:y/(H-h)*100}%`}
 function poly(uv){return EDGES.filter(([a,b])=>uv[a]&&uv[b]).map(([a,b])=>`<line x1="${uv[a][0]}" y1="${uv[a][1]}" x2="${uv[b][0]}" y2="${uv[b][1]}" stroke="#ff6f59" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}
 function drawOverlays(){const it=BY[cur],on=$('#tBox').checked&&it&&it.cam;$('#cropSvg').innerHTML=on?poly(it.cam.crop):'';$('#ctxSvg').innerHTML=on?poly(it.cam.ctx):'';$$('#strip svg').forEach(s=>s.style.display=$('#tBox').checked?'':'none')}
 function renderKV(it){const kv=[['num_lidar_pts',it.npts],['Point trong box (đếm lại)',it.nin],['Số tia chạm vật',it.rings],['Point vùng 1,5×',it.ncrop],['num_radar_pts',it.nrad],['Khoảng cách LiDAR',it.dist+' m'],['Tầng pilot',`${GRP[it.grp]} · ${it.dbin} m · ${it.pbin} pt`],['Visibility (camera)',it.vis],['Kích thước w×l×h',`${it.w}×${it.l}×${it.h} m`],['Đêm / mưa',`${it.night?'đêm':'ngày'} / ${it.rain?'mưa':'khô'}`],['Trọng số quần thể',it.weight],['Mô tả scene',it.desc]];
+  if(it.feat){const f=it.feat,t=it.trk||{};kv.push(['Số mặt nhìn thấy / có point',`${f.n_faces_vis} / ${f.n_faces_pts}`],['Độ rộng góc',f.ang_w+'°'],['Độ trải point theo chiều dài',Math.round(f.spread_l*100)+'%'],
+    ['Point kỳ vọng (hình học chùm tia)',f.exp_pts],['occlusion_ratio (thực tế / kỳ vọng)',f.occl??'—'],['Density / m² mặt nhìn thấy',f.dens_area??'—'],
+    ['Point gộp 10 sweep (trong box)',it.nin_ms??'—'],['Đang di chuyển',it.moving?'có':'không'],
+    ['Track: biến thiên kích thước',t.size_cv],['Track: bước nhảy yaw lớn nhất',(t.yaw_jump??'—')+'°'],['Track: lệch tâm lớn nhất',(t.ctr_resid??'—')+' m'],
+    ['Reason code tính từ feature (v0)',(it.rc||[]).join(', ')||'—'])}
   $('#kv').innerHTML=kv.map(([k,v])=>`<div><span>${esc(k)}</span>${esc(v)}</div>`).join('');
   const s=it.track.series,mx=Math.sqrt(Math.max(1,...s.map(x=>x.n)));
   $('#spark').innerHTML=`<svg viewBox="0 0 ${s.length*10} 70" preserveAspectRatio="none">${s.map((x,i)=>{const h=Math.max(1,62*Math.sqrt(x.n)/mx);return `<rect x="${i*10+1}" y="${68-h}" width="8" height="${h}" fill="${x.cur?'#ff6f59':'#0f9c84'}"><title>frame ${i+1}: ${x.n} point, ${x.d??'?'} m</title></rect>`}).join('')}</svg>`}
 
 /* ---------- khung 3D ---------- */
 const V={yaw:0,pitch:.18,zoom:1,P:null};
-function prep3d(it){const k=1/50,s=it.sensor,rot=-Math.atan2(s[1],s[0])-Math.PI/2,c=Math.cos(rot),sn=Math.sin(rot);const n=it.pts.length/3;
-  const P=new Float32Array(n*3),ins=new Uint8Array(n);for(const i of it.pin)ins[i]=1;
-  for(let i=0;i<n;i++){const x=it.pts[3*i]*k,y=it.pts[3*i+1]*k;P[3*i]=c*x-sn*y;P[3*i+1]=sn*x+c*y;P[3*i+2]=it.pts[3*i+2]*k}
+function prep3d(it){const k=1/50,s=it.sensor,rot=-Math.atan2(s[1],s[0])-Math.PI/2,c=Math.cos(rot),sn=Math.sin(rot);
+  const sw=V.ms&&SWP&&SWP.items[it.id]?SWP.items[it.id]:null,n0=it.pts.length/3,n1=sw?sw.k.length:0,n=n0+n1;
+  const P=new Float32Array(n*3),ins=new Uint8Array(n),K=new Uint8Array(n);for(const i of it.pin)ins[i]=1;
+  for(let i=0;i<n0;i++){const x=it.pts[3*i]*k,y=it.pts[3*i+1]*k;P[3*i]=c*x-sn*y;P[3*i+1]=sn*x+c*y;P[3*i+2]=it.pts[3*i+2]*k}
+  for(let j=0;j<n1;j++){const i=n0+j,x=sw.p[3*j]*k,y=sw.p[3*j+1]*k,z=sw.p[3*j+2]*k;P[3*i]=c*x-sn*y;P[3*i+1]=sn*x+c*y;P[3*i+2]=z;K[i]=sw.k[j];
+    ins[i]=Math.abs(x)<=it.l/2&&Math.abs(y)<=it.w/2&&Math.abs(z)<=it.h/2?1:0}
   const box=(fl,fw,fh)=>[[1,1,-1],[-1,1,-1],[-1,-1,-1],[1,-1,-1],[1,1,1],[-1,1,1],[-1,-1,1],[1,-1,1]].map(([a,b,z])=>{const x=a*it.l/2*fl,y=b*it.w/2*fw;return [c*x-sn*y,sn*x+c*y,z*it.h/2*fh]});
   const gt=box(1,1,1),crop=box(1.5,1.5,1.2);const R=Math.max(...crop.map(p=>Math.hypot(...p)));
-  V.P={P,ins,n,gt,crop,R,h:it.h,dist:it.dist};V.zoom=1}
-function setView(p){if(p==='sensor'){V.yaw=0;V.pitch=.18}else if(p==='bev'){V.yaw=0;V.pitch=Math.PI/2}else{V.yaw=Math.PI/2;V.pitch=.08}
+  const keepZoom=V.P&&V.P.id===it.id;V.P={id:it.id,rot,P,ins,K,n,ms:!!sw,gt,crop,R,h:it.h,dist:it.dist};if(!keepZoom)V.zoom=1}
+function setView(p){if(ED.on&&p!=='bev')edStop();if(p==='sensor'){V.yaw=0;V.pitch=.18}else if(p==='bev'){V.yaw=0;V.pitch=Math.PI/2}else{V.yaw=Math.PI/2;V.pitch=.08}
   $$('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===p));draw3d()}
 const cv=$('#cv');
 function draw3d(){const D=V.P;if(!D)return;const dpr=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;if(!W)return;cv.width=W*dpr;cv.height=H*dpr;
   const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
-  const cy=Math.cos(V.yaw),sy=Math.sin(V.yaw),cp=Math.cos(V.pitch),sp=Math.sin(V.pitch),S=Math.min(W,H)*.46/D.R*V.zoom,ox=W/2,oy=H/2;
+  const cy=Math.cos(V.yaw),sy=Math.sin(V.yaw),cp=Math.cos(V.pitch),sp=Math.sin(V.pitch),S=Math.min(W,H)*.46/D.R*V.zoom,ox=W/2,oy=H/2;V.S=S;V.ox=ox;V.oy=oy;
   const pr=(x,y,z)=>{const x1=cy*x-sy*y,y1=sy*x+cy*y;return [ox+S*x1,oy-S*(z*cp+y1*sp),y1*cp-z*sp]};
   const showGt=$('#tGt').checked;
   const ground=(D.crop[0][2]);g.strokeStyle='rgba(159,196,184,.12)';g.lineWidth=1;
@@ -335,20 +445,21 @@ function draw3d(){const D=V.P;if(!D)return;const dpr=devicePixelRatio||1,W=cv.cl
   const idx=[...Array(D.n).keys()],proj=new Float32Array(D.n*3);
   for(let i=0;i<D.n;i++){const q=pr(D.P[3*i],D.P[3*i+1],D.P[3*i+2]);proj[3*i]=q[0];proj[3*i+1]=q[1];proj[3*i+2]=q[2]}
   idx.sort((a,b)=>proj[3*b+2]-proj[3*a+2]);
-  const sz=(D.n<40?6:D.n<300?3.5:2.2)*Math.min(1.6,Math.max(.8,V.zoom**.5));
+  const sz=(D.n<40?6:D.n<300?3.5:D.n<1500?2.2:1.6)*Math.min(1.6,Math.max(.8,V.zoom**.5));
   for(const i of idx){const z=(D.P[3*i+2]/(D.h*.6)+1)/2,t=Math.min(1,Math.max(0,z));
-    let col=`hsl(${170-t*95},70%,${48+t*18}%)`;if(showGt)col=D.ins[i]?'#f4ffe0':'rgba(120,150,140,.55)';
+    const age=D.ms?D.K[i]/9:0;let col=`hsl(${170-t*95},70%,${48+t*18-age*22}%)`;if(showGt)col=D.ins[i]?(D.ms&&D.K[i]?'#cfe3b8':'#f4ffe0'):'rgba(120,150,140,.55)';
     g.fillStyle=col;g.fillRect(proj[3*i]-sz/2,proj[3*i+1]-sz/2,sz,sz)}
   const lines=(C,st,dash)=>{g.strokeStyle=st;g.lineWidth=1.5;g.setLineDash(dash);g.beginPath();for(const [a,b] of EDGES){const p=pr(...C[a]),q=pr(...C[b]);g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1])}g.stroke();g.setLineDash([])};
   if($('#tCrop').checked)lines(D.crop,'rgba(159,196,184,.6)',[5,5]);
   if(showGt)lines(D.gt,'#ff6f59',[]);
+  extraBoxes(lines,pr,g);
   const m1=S;g.fillStyle='#9fc4b8';g.fillRect(W-20-m1,H-16,m1,2);g.fillText('1 m',W-20-m1,H-22);
-  $('#hud').textContent=`${D.n} point trong vùng hiển thị`}
+  $('#hud').textContent=D.ms?`${D.n} point · 10 sweep · tối hơn = cũ hơn`:`${D.n} point · 1 sweep`}
 let drag=null;const f3=$('#fig3');
-f3.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,yaw:V.yaw,p:V.pitch};f3.setPointerCapture(e.pointerId);f3.style.cursor='grabbing'});
-f3.addEventListener('pointermove',e=>{if(!drag)return;V.yaw=drag.yaw+(e.clientX-drag.x)*.01;V.pitch=Math.min(Math.PI/2,Math.max(-.25,drag.p+(e.clientY-drag.y)*.01));$$('#views button').forEach(b=>b.setAttribute('aria-pressed',false));draw3d()});
-const endDrag=()=>{drag=null;f3.style.cursor='grab'};f3.addEventListener('pointerup',endDrag);f3.addEventListener('pointercancel',endDrag);
-f3.addEventListener('wheel',e=>{e.preventDefault();V.zoom=Math.min(8,Math.max(.4,V.zoom*Math.exp(-e.deltaY*.0015)));draw3d()},{passive:false});
+f3.addEventListener('pointerdown',e=>{if(ED.on){edDown(e);f3.setPointerCapture(e.pointerId);return}drag={x:e.clientX,y:e.clientY,yaw:V.yaw,p:V.pitch};f3.setPointerCapture(e.pointerId);f3.style.cursor='grabbing'});
+f3.addEventListener('pointermove',e=>{if(ED.on){edMove(e);return}if(!drag)return;V.yaw=drag.yaw+(e.clientX-drag.x)*.01;V.pitch=Math.min(Math.PI/2,Math.max(-.25,drag.p+(e.clientY-drag.y)*.01));$$('#views button').forEach(b=>b.setAttribute('aria-pressed',false));draw3d()});
+const endDrag=()=>{drag=null;ED.drag=null;f3.style.cursor='grab'};f3.addEventListener('pointerup',endDrag);f3.addEventListener('pointercancel',endDrag);
+f3.addEventListener('wheel',e=>{e.preventDefault();if(ED.on&&false)return;V.zoom=Math.min(8,Math.max(.4,V.zoom*Math.exp(-e.deltaY*.0015)));draw3d()},{passive:false});
 const ro3=new ResizeObserver(draw3d);ro3.observe(f3);
 
 /* ---------- phiếu ---------- */
@@ -357,7 +468,7 @@ function buildForm(){$('#qD').innerHTML=DLAB.map((l,i)=>`<button data-v="${i+1}"
   $('#qR').innerHTML=REASONS.map(([k,l,d])=>`<button data-v="${k}" title="${esc(d)}">${l}</button>`).join('');
   $('#qC').innerHTML=CONF.map(([k,l])=>`<button data-v="${k}">${l}</button>`).join('');
   $('#rcTbl').innerHTML='<tr><th>Mã</th><th>Nhãn trên phiếu</th><th>Khi nào chọn</th></tr>'+REASONS.map(([k,l,d])=>`<tr><td><code>${k}</code></td><td>${l}</td><td>${d}</td></tr>`).join('')}
-function loadDraft(){const r=myItems()[cur];draft=r?{e:r.e,d:r.d,parts:[...(r.parts||[])],reasons:[...(r.reasons||[])],conf:r.conf||'',note:r.note||'',sec:r.sec||0}:{e:'',d:0,parts:[],reasons:[],conf:'',note:'',sec:0};
+function loadDraft(){const r=myItems()[cur];draft=r?{e:r.e,d:r.d,parts:[...(r.parts||[])],reasons:[...(r.reasons||[])],conf:r.conf||'',note:r.note||'',sec:r.sec||0,msSeen:!!r.ms}:{e:'',d:0,parts:[],reasons:[],conf:'',note:'',sec:0,msSeen:false};if(V.ms)draft.msSeen=true;
   $('#fPid').textContent=cur+(r?' · đã lưu, sửa được':'');$('#qN').value=draft.note;paintForm();
   $('#st').className='status';$('#st').textContent=r?`Đã lưu lúc ${new Date(r.at).toLocaleString('vi-VN')}`:'Ctrl+Enter để lưu'}
 function paintForm(){$$('#qE .opt').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===draft.e));
@@ -374,16 +485,19 @@ $('#qR').addEventListener('click',e=>{const b=e.target.closest('button');if(b){d
 $('#qC').addEventListener('click',e=>{const b=e.target.closest('button');if(b){draft.conf=draft.conf===b.dataset.v?'':b.dataset.v;paintForm()}});
 $('#qN').addEventListener('input',e=>draft.note=e.target.value.slice(0,1000));
 async function save(){if(writing||$('#bSave').disabled)return;const st=$('#st');
-  const r={e:draft.e,d:draft.d||0,parts:draft.parts,reasons:draft.reasons,conf:draft.conf,note:draft.note.trim(),sec:Math.round(draft.sec+(Date.now()-tOpen)/1000),at:new Date().toISOString(),v:1};
-  const id=cur;writing=true;st.className='status';st.textContent='Đang lưu…';
+  if(ED.on)edStop();const it0=BY[cur],hc=h4Cond(it0);if(hc==='need'){$('#st').className='status err';$('#st').textContent='Track này thuộc thí nghiệm H4: chọn nhóm A hoặc B ở khung point trước.';return}
+  const r={...(ED.placed&&ED.b?{box:toGT(ED.b),bsec:Math.round(ED.sec),unsure:ED.unsure?1:0}:{}),cond:V.ms?10:1,ms:draft.msSeen?1:0,h4g:it0.h4?h4Group():'',e:draft.e,d:draft.d||0,parts:draft.parts,reasons:draft.reasons,conf:draft.conf,note:draft.note.trim(),sec:Math.round(draft.sec+(Date.now()-tOpen)/1000),at:new Date().toISOString(),v:1};
+  const id=cur;writing=true;let boxWarn=false;st.className='status';st.textContent='Đang lưu…';
   try{if(BACK==='local'){if(!rater.name){await askRater()}localSave(id,r)}
-    else if(BACK==='sheet'){if(!rater||!rater.name){await askRater()}st.textContent='Đang lưu…';await sheetSave(id,r);await sheetList();if(!(ALL[me]&&ALL[me].items[id]))throw {code:'sheet',msg:'Apps Script báo đã nhận nhưng đọc lại không thấy dòng mới. Kiểm tra lại bản deploy.'}}
+    else if(BACK==='sheet'){if(!rater||!rater.name){await askRater()}st.textContent='Đang lưu…';await sheetSave(id,r);await sheetList();if(!(ALL[me]&&ALL[me].items[id]))throw {code:'sheet',msg:'Apps Script báo đã nhận nhưng đọc lại không thấy dòng mới. Kiểm tra lại bản deploy.'}
+      if(r.box&&!ALL[me].items[id].box)boxWarn=true}
     else{if(!db||!me)throw {code:'no_db'};const ref=db.doc('ratings/'+me);let exists=!!ALL[me];
     if(!exists){const s=await ref.get();exists=s.exists}
     const body={items:{[id]:r},updatedAt:r.at};
     if(exists)await ref.update(body);else await ref.set(body)}
-    ALL[me]=ALL[me]||{items:{}};ALL[me].items={...ALL[me].items,[id]:r};
-    st.textContent=BACK==='sheet'?'Đã lưu vào Google Sheet':BACK==='local'?'Đã lưu trong trình duyệt này':'Đã lưu';progress();buildList();
+    ALL[me]=ALL[me]||{items:{}};ALL[me].items={...ALL[me].items,[id]:r};RK=null;
+    st.textContent=boxWarn?'Đã lưu đánh giá, nhưng Apps Script chưa có cột cuboid (cần deploy apps_script.gs bản v3).':BACK==='sheet'?'Đã lưu vào Google Sheet':BACK==='local'?'Đã lưu trong trình duyệt này':'Đã lưu';progress();buildList();
+    if(boxWarn){note('Apps Script trên Google Sheet chưa phải bản v3 nên cuboid chưa được lưu (đánh giá vẫn lưu bình thường). Chủ trang cần dán apps_script.gs mới và deploy lại (Manage deployments → New version).');return}
     const nx=list.find(x=>!myItems()[x]&&x!==id)||nextOf(id,1);if(nx&&nx!==id)open(nx)}
   catch(e){st.className='status err';
     st.textContent=e.code==='cancel'?'Chưa lưu: cần nhập tên trước.':e.code==='code'?'Mã nhóm không đúng. Bấm vào tên ở góc trên để nhập lại.':e.code==='sheet'?'Google Sheet từ chối: '+(e.msg||'lỗi không rõ'):e.code==='net'?'Không gửi được tới Google Sheet, kiểm tra mạng rồi thử lại.':e.code==='no_db'?'Không kết nối được kho đánh giá chung, chưa lưu được.':e.code==='invalid_argument'?'Bạn chưa có quyền lưu (cần quyền Contributor). Nhờ chủ trang cấp quyền.':e.code==='quota_exceeded'?'Kho dữ liệu đã đầy, báo chủ trang.':'Lưu chưa được, thử lại sau ít giây.';
@@ -398,7 +512,7 @@ function renderOthers(){const rs=ratingsOf(cur).filter(x=>x.uid!==me);const el=$
 function nextOf(id,dir){const i=list.indexOf(id);if(!list.length)return null;if(i<0)return list[0];return list[(i+dir+list.length)%list.length]}
 $('#prev').addEventListener('click',()=>open(nextOf(cur,-1)));$('#next').addEventListener('click',()=>open(nextOf(cur,1)));
 $('#rows').addEventListener('click',e=>{const b=e.target.closest('.row');if(b)open(b.dataset.id)});
-['#fGrp','#fDist','#fState'].forEach(s=>$(s).addEventListener('change',()=>{buildList();if(list.length&&!list.includes(cur))open(list[0])}));
+['#fGrp','#fDist','#fState','#fRc','#fSort'].forEach(s=>$(s).addEventListener('change',()=>{buildList();if(list.length&&!list.includes(cur))open(list[0])}));
 $('#tBox').addEventListener('change',drawOverlays);$('#tGt').addEventListener('change',draw3d);$('#tCrop').addEventListener('change',draw3d);
 $('#views').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setView(b.dataset.p)});
 document.addEventListener('keydown',e=>{if(view()!=='danh-gia')return;const typing=e.target.matches('textarea,input,select');
@@ -407,7 +521,8 @@ document.addEventListener('keydown',e=>{if(view()!=='danh-gia')return;const typi
   if(k==='arrowleft')open(nextOf(cur,-1));else if(k==='arrowright')open(nextOf(cur,1));
   else if('12345'.includes(k)&&k.length===1){draft.d=+k;paintForm()}
   else if(k==='q'||k==='w'||k==='e'){draft.e={q:'ok',w:'prior',e:'no'}[k];paintForm()}
-  else if(k==='g'){$('#tGt').checked=!$('#tGt').checked;draw3d()}});
+  else if(k==='g'){$('#tGt').checked=!$('#tGt').checked;draw3d()}
+  else if(k==='m'){const b=$('#swp button:not([aria-pressed=true])');if(b&&!b.disabled)b.click()}});
 
 /* ---------- tổng hợp ---------- */
 function rank(a){const s=a.map((v,i)=>[v,i]).sort((x,y)=>x[0]-y[0]),r=new Array(a.length);for(let i=0;i<s.length;){let j=i;while(j+1<s.length&&s[j+1][0]===s[i][0])j++;for(let k=i;k<=j;k++)r[s[k][1]]=(i+j)/2+1;i=j+1}return r}
@@ -462,13 +577,362 @@ $('#bDl').addEventListener('click',()=>{const out=csvRows();const blob=new Blob(
   const who=(rater&&rater.name||'nguoi-cham').replace(/[^\p{L}\p{N}_-]+/gu,'_');a.download=`m45_danh_gia_${who}_${new Date().toLocaleDateString('sv')}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
   $('#csvSt').textContent=`Đã tải ${out.length-1} dòng. Gửi file này cho chủ trang để gộp kết quả.`});
 
+/* ---------- multi-sweep (task 6.5) và thí nghiệm H4 (task 6.7) ---------- */
+let META={},SWP=null,swpP=null;
+function loadSweeps(){if(swpP)return swpP;swpP=(async()=>{let d=null;
+  if(location.protocol!=='file:'){try{const r=await fetch('sweeps.json');if(r.ok)d=await r.json()}catch{}}
+  if(!d)d=await new Promise(ok=>{const sc=document.createElement('script');sc.src='sweeps.js';sc.onload=()=>ok(window.M45_SWEEPS||null);sc.onerror=()=>ok(null);document.head.appendChild(sc)});
+  SWP=d&&d.items?d:null;if(!SWP)$$('#swp button[data-s="10"]').forEach(b=>{b.disabled=true;b.title='Không tải được sweeps.json'});
+  if(cur&&V.ms){prep3d(BY[cur]);draw3d()}return SWP})();return swpP}
+function h4Group(){try{return localStorage.getItem('m45_h4g')||''}catch{return ''}}
+function setH4Group(g){try{localStorage.setItem('m45_h4g',g)}catch{}}
+/* nhóm A: track H4 thứ chẵn chấm 10 sweep, thứ lẻ 1 sweep; nhóm B ngược lại -> mỗi track có cả 2 điều kiện */
+function h4Cond(it){if(!it||!it.h4)return null;const g=h4Group();if(!g)return 'need';return ((it.h4i+(g==='B'?1:0))%2===0)?10:1}
+function setSweepButtons(ms,locked){$$('#swp button').forEach(b=>{b.setAttribute('aria-pressed',(b.dataset.s==='10')===ms);b.disabled=!!locked})}
+function applySweepMode(it){const hc=h4Cond(it),done=!!myItems()[it.id],box=$('#h4b');
+  if(hc===null){box.hidden=true;setSweepButtons(V.ms,false);return}
+  box.hidden=false;
+  if(hc==='need'){V.ms=false;setSweepButtons(false,true);
+    box.innerHTML='<span><b>Thí nghiệm H4.</b> Track này dùng để so sánh 1 sweep với 10 sweep. Chọn nhóm của bạn (nhóm trưởng chia: một nửa nhóm A, một nửa nhóm B):</span><button class="btn" data-g="A">Nhóm A</button><button class="btn" data-g="B">Nhóm B</button>';return}
+  const mine=myItems()[it.id];if(done){V.ms=(mine.cond||1)===10}else V.ms=hc===10;
+  setSweepButtons(V.ms,!done);
+  box.innerHTML=`<span><b>Thí nghiệm H4</b> (nhóm ${esc(h4Group())}): chấm track này ở chế độ <b>${hc===10?'10 sweep':'1 sweep'}</b>${done?'. Đã chấm, giờ bạn có thể đổi chế độ để so sánh.':'. Chế độ bị khoá tới khi lưu.'}</span><button class="btn" data-g="reset" style="min-height:34px;padding:4px 10px">Đổi nhóm</button>`}
+$('#h4b').addEventListener('click',e=>{const b=e.target.closest('button[data-g]');if(!b)return;const g=b.dataset.g;
+  if(g==='reset'){if(Object.keys(myItems()).some(k=>BY[k]&&BY[k].h4)){$('#h4b').insertAdjacentHTML('beforeend','<span class="mute">Bạn đã chấm track H4 theo nhóm hiện tại, nên giữ nguyên nhóm.</span>');return}setH4Group('')}else setH4Group(g);
+  const it=BY[cur];applySweepMode(it);prep3d(it);draw3d()});
+$('#swp').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled)return;V.ms=b.dataset.s==='10';setSweepButtons(V.ms,false);
+  if(V.ms){if(draft)draft.msSeen=true;$('#hud').textContent='Đang tải dữ liệu sweep…';await loadSweeps()}prep3d(BY[cur]);draw3d()});
+
+/* ---------- xếp hạng hard case (task 7.4 – 7.8) ---------- */
+const RC_ORDER=['LOW_PTS','SINGLE_FACE','OCCLUDED','FAR_RANGE','TRACK_INCONSISTENT','NIGHT_RAIN','TRUNCATED','MERGED','AMBIGUOUS_CLASS','GT_SUSPECT'];
+function rcLabel(c){const r=REASONS.find(x=>x[0]===c);return r?`${c} · ${r[1]}`:c}
+const FEATS=[['lpts','log(1+num_lidar_pts)',it=>Math.log1p(it.npts)],['ldist','log(1+khoảng cách)',it=>Math.log1p(it.dist)],['rings','số tia chạm vật',it=>it.feat?.rings],
+  ['angw','độ rộng góc',it=>it.feat?.ang_w],['faces','số mặt có point',it=>it.feat?.n_faces_pts],['spread','độ trải theo chiều dài',it=>it.feat?.spread_l],
+  ['occl','occlusion_ratio',it=>it.feat?.occl],['ldens','log(1+density/m²)',it=>Math.log1p(it.feat?.dens_area||0)],['night','đêm/mưa',it=>it.night||it.rain?1:0],
+  ['trk','cờ track',it=>it.trk&&it.trk.flags.length?1:0],['moving','đang di chuyển',it=>it.moving?1:0],
+  ['g_ped','nhóm người đi bộ',it=>it.grp==='pedestrian'?1:0],['g_large','nhóm xe lớn',it=>it.grp==='large_vehicle'?1:0],['g_two','nhóm xe 2 bánh',it=>it.grp==='two_wheeler'?1:0],['g_static','nhóm barrier/cone',it=>it.grp==='static'?1:0]];
+const FEAT_RC={lpts:['LOW_PTS',-1],occl:['OCCLUDED',-1],faces:['SINGLE_FACE',-1],ldist:['FAR_RANGE',1],trk:['TRACK_INCONSISTENT',1],night:['NIGHT_RAIN',1]};
+function rng32(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function labelOf(id,thr,noHard){const rs=ratingsOf(id);if(!rs.length)return null;const ds=rs.map(x=>x.r.d).filter(d=>d>0);const mean=ds.length?ds.reduce((a,b)=>a+b,0)/ds.length:0;
+  const no=rs.filter(x=>x.r.e==='no').length;return (mean>=thr||(noHard&&no*2>rs.length))?1:0}
+function featMatrix(items){const raw=items.map(it=>FEATS.map(f=>{const v=f[2](it);return v==null||!isFinite(v)?NaN:+v}));
+  const med=FEATS.map((_,j)=>{const v=raw.map(r=>r[j]).filter(x=>!isNaN(x)).sort((a,b)=>a-b);return v.length?v[v.length>>1]:0});
+  return raw.map(r=>r.map((v,j)=>isNaN(v)?med[j]:v))}
+function fitLR(X,y,lam){const n=X.length,p=X[0].length,mu=new Array(p).fill(0),sd=new Array(p).fill(0);
+  for(const r of X)r.forEach((v,j)=>mu[j]+=v/n);for(const r of X)r.forEach((v,j)=>sd[j]+=(v-mu[j])**2/n);for(let j=0;j<p;j++)sd[j]=Math.sqrt(sd[j])||1;
+  const Z=X.map(r=>r.map((v,j)=>(v-mu[j])/sd[j]));const w=new Array(p).fill(0);let b=Math.log((y.reduce((a,c)=>a+c,0)+.5)/(n-y.reduce((a,c)=>a+c,0)+.5));
+  for(let it=0;it<400;it++){const g=new Array(p).fill(0);let gb=0;for(let i=0;i<n;i++){let z=b;for(let j=0;j<p;j++)z+=w[j]*Z[i][j];const e=1/(1+Math.exp(-z))-y[i];gb+=e;for(let j=0;j<p;j++)g[j]+=e*Z[i][j]}
+    for(let j=0;j<p;j++)w[j]-=.5*(g[j]/n+lam*w[j]/n);b-=.5*gb/n}
+  return {w,b,mu,sd,prob:x=>{let z=b;for(let j=0;j<p;j++)z+=w[j]*(x[j]-mu[j])/sd[j];return 1/(1+Math.exp(-z))},contrib:x=>x.map((v,j)=>w[j]*(v-mu[j])/sd[j])}}
+function ap(scores,y){const o=scores.map((s,i)=>[s,y[i]]).sort((a,b)=>b[0]-a[0]);const P=y.reduce((a,c)=>a+c,0);if(!P)return null;let tp=0,s=0;o.forEach(([,l],k)=>{if(l){tp++;s+=tp/(k+1)}});return s/P}
+function atK(scores,y,K){const o=scores.map((s,i)=>[s,y[i]]).sort((a,b)=>b[0]-a[0]).slice(0,K);const P=y.reduce((a,c)=>a+c,0);const tp=o.filter(x=>x[1]).length;return {p:o.length?tp/o.length:null,r:P?tp/P:null}}
+function prCurve(scores,y){const o=scores.map((s,i)=>[s,y[i]]).sort((a,b)=>b[0]-a[0]);const P=y.reduce((a,c)=>a+c,0);let tp=0;const pts=[[0,1]];o.forEach(([,l],k)=>{if(l)tp++;pts.push([P?tp/P:0,tp/(k+1)])});return pts}
+function pct(a,q){const s=[...a].filter(x=>x!=null&&!isNaN(x)).sort((x,y)=>x-y);if(!s.length)return null;return s[Math.min(s.length-1,Math.max(0,Math.round(q*(s.length-1))))]}
+function rankArr(a){return rank(a)}
+function pearson(x,y){const n=x.length,mx=x.reduce((s,v)=>s+v,0)/n,my=y.reduce((s,v)=>s+v,0)/n;let a=0,b=0,c=0;for(let i=0;i<n;i++){a+=(x[i]-mx)*(y[i]-my);b+=(x[i]-mx)**2;c+=(y[i]-my)**2}return b&&c?a/Math.sqrt(b*c):0}
+function partialSpearman(x,y,z){const rx=rankArr(x),ry=rankArr(y),rz=rankArr(z);const a=pearson(rx,ry),b=pearson(rx,rz),c=pearson(ry,rz);const d=Math.sqrt((1-b*b)*(1-c*c));return d?(a-b*c)/d:0}
+function normCdf(z){const t=1/(1+.3275911*Math.abs(z)/Math.SQRT2),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-z*z/2);return .5*(1+Math.sign(z)*y)}
+function wilcoxon(d){const v=d.filter(x=>x!==0);const n=v.length;if(n<5)return {n,p:null};const ab=v.map(Math.abs),rk=rankArr(ab);let wp=0;v.forEach((x,i)=>{if(x>0)wp+=rk[i]});
+  const cnt={};ab.forEach(a=>cnt[a]=(cnt[a]||0)+1);const tie=Object.values(cnt).reduce((s,t)=>s+(t**3-t),0);
+  const mu=n*(n+1)/4,sd=Math.sqrt(n*(n+1)*(2*n+1)/24-tie/48);const z=sd?(wp-mu-Math.sign(wp-mu)*.5)/sd:0;return {n,W:wp,z,p:2*(1-normCdf(Math.abs(z))),r:z/Math.sqrt(n)}}
+let RK=null,rkKey='';
+function computeRanking(){const thr=+($('#rkThr')?.value||4),noHard=$('#rkNo')?$('#rkNo').checked:true;
+  const key=thr+'|'+noHard+'|'+(($('#rkSrc')||{}).value)+'|'+rfVar()+'|'+HARD().iou+'|'+HARD().yaw+'|'+JSON.stringify(ALL);if(RK&&rkKey===key)return RK;rkKey=key;
+  const all=ITEMS.filter(it=>it.feat),Xall=featMatrix(all),lab=all.map(it=>labelSrc(it.id,thr,noHard));
+  const idx=lab.map((l,i)=>l==null?-1:i).filter(i=>i>=0),items=idx.map(i=>all[i]),X=idx.map(i=>Xall[i]),y=idx.map(i=>lab[i]);
+  const nPos=y.reduce((a,c)=>a+c,0);RK={thr,noHard,n:items.length,nPos,ok:items.length>=20&&nPos>=3&&nPos<items.length};
+  if(!RK.ok){RK.scores={};return RK}
+  const scenes=[...new Set(items.map(it=>it.scene))].sort(),fold=Object.fromEntries(scenes.map((s,i)=>[s,i%5]));
+  const oof=new Array(items.length).fill(null);
+  for(let f=0;f<5;f++){const tr=[],te=[];items.forEach((it,i)=>(fold[it.scene]===f?te:tr).push(i));if(!te.length)continue;
+    const yt=tr.map(i=>y[i]);if(!yt.some(v=>v)||yt.every(v=>v)){te.forEach(i=>oof[i]=yt.reduce((a,c)=>a+c,0)/Math.max(1,yt.length));continue}
+    const m=fitLR(tr.map(i=>X[i]),yt,2);te.forEach(i=>oof[i]=m.prob(X[i]))}
+  const full=fitLR(X,y,2);RK.model=full;
+  RK.scores=Object.fromEntries(all.map((it,i)=>[it.id,full.prob(Xall[i])]));
+  RK.contrib=Object.fromEntries(all.map((it,i)=>[it.id,full.contrib(Xall[i])]));
+  const R={['Score v'+(META.score_version||'0.1.0')+' (logistic, GroupKFold theo scene)']:oof,'Baseline: số point (ít → khó)':items.map(it=>-it.npts+1e-6*it.dist),'Baseline: khoảng cách (xa → khó)':items.map(it=>it.dist)};
+  const st=(META.rules&&META.rules.stats)||{n_bootstrap:1000,seed:2026},B=st.n_bootstrap||1000,rnd=rng32(st.seed||2026);
+  RK.rankers=Object.entries(R).map(([name,sc])=>{const m={name,sc,ap:ap(sc,y),p10:atK(sc,y,10),p20:atK(sc,y,20),p50:atK(sc,y,50),pr:prCurve(sc,y)};
+    const car=items.map((it,i)=>it.cls==='car'?i:-1).filter(i=>i>=0);m.car10=atK(car.map(i=>sc[i]),car.map(i=>y[i]),10).p;m.car20=atK(car.map(i=>sc[i]),car.map(i=>y[i]),20).p;return m});
+  const bs=RK.rankers.map(()=>({ap:[],p20:[]}));
+  for(let b=0;b<B;b++){const ii=items.map(()=>Math.floor(rnd()*items.length)),yy=ii.map(i=>y[i]);if(!yy.some(v=>v))continue;
+    RK.rankers.forEach((m,k)=>{const ss=ii.map(i=>m.sc[i]);bs[k].ap.push(ap(ss,yy));bs[k].p20.push(atK(ss,yy,20).p)})}
+  RK.rankers.forEach((m,k)=>{m.apCI=[pct(bs[k].ap,.025),pct(bs[k].ap,.975)];m.p20CI=[pct(bs[k].p20,.025),pct(bs[k].p20,.975)]});
+  RK.rule=((META.rules&&META.rules.baseline&&META.rules.baseline.num_pts_thresholds)||[1,5,10,20,50]).map(t=>{const fl=items.map(it=>it.npts<t?1:0),fl2=items.map(it=>it.npts<t||it.dist>((META.rules&&META.rules.baseline.far_distance)||40)?1:0);
+    const pr=f=>{const tp=f.filter((v,i)=>v&&y[i]).length,np=f.filter(v=>v).length;return {n:np,p:np?tp/np:null,r:nPos?tp/nPos:null}};return {t,a:pr(fl),b:pr(fl2)}});
+  const md=items.map(it=>{const ds=ratingsOf(it.id).map(x=>x.r.d).filter(d=>d>0);return ds.length?ds.reduce((a,b)=>a+b,0)/ds.length:null});
+  const ok=items.map((it,i)=>md[i]!=null&&it.feat&&it.feat.occl!=null?i:-1).filter(i=>i>=0);
+  const lp=ok.map(i=>Math.log1p(items[i].npts)),dd=ok.map(i=>md[i]),ds=ok.map(i=>items[i].dist),oc=ok.map(i=>items[i].feat.occl);
+  const corr=[['log(1+num_lidar_pts) ~ độ khó',()=>spearman(lp,dd),(ii)=>spearman(ii.map(i=>lp[i]),ii.map(i=>dd[i]))],
+    ['khoảng cách ~ độ khó (baseline)',()=>spearman(ds,dd),(ii)=>spearman(ii.map(i=>ds[i]),ii.map(i=>dd[i]))],
+    ['log(1+num_lidar_pts) ~ độ khó | kiểm soát khoảng cách (partial)',()=>partialSpearman(lp,dd,ds),(ii)=>partialSpearman(ii.map(i=>lp[i]),ii.map(i=>dd[i]),ii.map(i=>ds[i]))],
+    ['occlusion_ratio ~ độ khó | kiểm soát khoảng cách (partial)',()=>partialSpearman(oc,dd,ds),(ii)=>partialSpearman(ii.map(i=>oc[i]),ii.map(i=>dd[i]),ii.map(i=>ds[i]))]];
+  const rnd2=rng32((st.seed||2026)+1);RK.corr=corr.map(([n,f,g])=>{const v=f(),b=[];for(let k=0;k<Math.min(B,1000);k++){const ii=ok.map(()=>Math.floor(rnd2()*ok.length));b.push(g(ii))}return {n,v,ci:[pct(b,.025),pct(b,.975)],N:ok.length}});
+  return RK}
+function scoreMap(){try{return computeRanking().scores||{}}catch{return {}}}
+function topFactors(id){const c=RK&&RK.contrib&&RK.contrib[id];if(!c)return [];return FEATS.map((f,j)=>[f[0],c[j]]).filter(([k,v])=>FEAT_RC[k]&&v>.25).sort((a,b)=>b[1]-a[1]).map(([k])=>FEAT_RC[k][0])}
+function reasonCodes(it){return [...new Set([...(it.rc||[]),...topFactors(it.id)])].sort((a,b)=>RC_ORDER.indexOf(a)-RC_ORDER.indexOf(b))}
+const f2=v=>v==null||isNaN(v)?'—':v.toFixed(2),pc=v=>v==null||isNaN(v)?'—':Math.round(v*100)+'%';
+function renderRanking(){if(!loaded)return;const R=computeRanking();
+  $('#rkDef').textContent=srcText();renderRefitSummary();
+  if(!R.ok){$('#rkTitle').textContent=`Cần thêm đánh giá: hiện có ${R.n} track có nhãn, ${R.nPos} hard (cần ≥ 20 track và ≥ 3 hard).`;['#rkKpis','#rkTbl','#ruleTbl','#coef','#corrTbl','#hcTbl'].forEach(s=>$(s).innerHTML='');$('#prFig svg').innerHTML='';renderH4();return}
+  const [m,b1,b2]=R.rankers;
+  $('#rkTitle').textContent=m.ap>b1.ap?`Score nhiều feature xếp hard case tốt hơn baseline số point: PR-AUC ${f2(m.ap)} so với ${f2(b1.ap)}`:`Score nhiều feature chưa vượt baseline số point: PR-AUC ${f2(m.ap)} so với ${f2(b1.ap)}`;
+  const kp=[[R.n,'track có nhãn ('+({union:'hợp nguồn',auto:'Auto',refit:'refit',cuboid:'cuboid người gán',rating:'độ khó người chấm'}[($('#rkSrc')||{}).value||'union'])+')'],[`${R.nPos} (${pc(R.nPos/R.n)})`,'track hard'],[pc(m.p20.p),'hard trong top-20 (score)'],[pc(b1.p20.p),'hard trong top-20 (baseline số point)'],[pc(m.car10),'hard trong top-10 xe con (score)']];
+  $('#rkKpis').innerHTML=kp.map(([a,b])=>`<div class="kpi"><b class="num">${esc(a)}</b><span>${esc(b)}</span></div>`).join('');
+  const ci=c=>c&&c[0]!=null?` <span class="mute">[${f2(c[0])}–${f2(c[1])}]</span>`:'';
+  $('#rkTbl').innerHTML=`<thead><tr><th>Cách xếp hạng</th><th class="r">PR-AUC [CI 95%]</th><th class="r">P@10</th><th class="r">P@20 [CI]</th><th class="r">P@50</th><th class="r">R@50</th><th class="r">Top-10 xe con</th></tr></thead><tbody>`+
+    R.rankers.map(x=>`<tr><td>${esc(x.name)}</td><td class="r num">${f2(x.ap)}${ci(x.apCI)}</td><td class="r num">${pc(x.p10.p)}</td><td class="r num">${pc(x.p20.p)}${ci(x.p20CI)}</td><td class="r num">${pc(x.p50.p)}</td><td class="r num">${pc(x.p50.r)}</td><td class="r num">${pc(x.car10)}</td></tr>`).join('')+`</tbody>`;
+  $('#prTxt').textContent=`Tỉ lệ hard nền: ${pc(R.nPos/R.n)}. Score được đánh giá out-of-fold theo 5 nhóm scene, nên không rò rỉ scene giữa train và test. CI 95% bootstrap ${(META.rules&&META.rules.stats&&META.rules.stats.n_bootstrap)||1000} lần.`;
+  drawPR();
+  $('#ruleTbl').innerHTML=`<thead><tr><th class="r">Ngưỡng</th><th class="r">Gắn cờ</th><th class="r">Precision</th><th class="r">Recall</th><th class="r">… hoặc &gt; ${(META.rules&&META.rules.baseline.far_distance)||40} m: P / R</th></tr></thead><tbody>`+
+    R.rule.map(r=>`<tr><td class="r num">&lt; ${r.t}</td><td class="r num">${r.a.n}</td><td class="r num">${pc(r.a.p)}</td><td class="r num">${pc(r.a.r)}</td><td class="r num">${pc(r.b.p)} / ${pc(r.b.r)}</td></tr>`).join('')+`</tbody>`;
+  const w=R.model.w,mx=Math.max(...w.map(Math.abs),1e-6);
+  $('#coef').innerHTML=FEATS.map((f,j)=>[f[1],w[j]]).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).map(([n,v])=>`<div class="cf"><span>${esc(n)}</span><span class="cfb"><i style="${v<0?'right:50%':'left:50%'};width:${50*Math.abs(v)/mx}%;background:${v>0?'var(--coral)':'#0f9c84'}"></i></span><span class="num">${v>0?'+':''}${v.toFixed(2)}</span></div>`).join('')+
+    '<p class="mute" style="margin:6px 0 0;font-size:12px">Cam: tăng xác suất hard. Xanh: giảm. Hệ số trên feature đã chuẩn hoá, mô hình fit trên toàn bộ track có nhãn.</p>';
+  $('#corrTbl').innerHTML=`<thead><tr><th>Quan hệ (Spearman)</th><th class="r">ρ</th><th class="r">CI 95%</th></tr></thead><tbody>`+R.corr.map(c=>`<tr><td>${esc(c.n)}</td><td class="r num">${f2(c.v)}</td><td class="r num">${f2(c.ci[0])} – ${f2(c.ci[1])}</td></tr>`).join('')+'</tbody>';
+  const pa=R.corr[2];$('#corrTxt').textContent=`n = ${pa.N} track. H2 được ủng hộ nếu CI của partial Spearman không chứa 0: ${pa.ci[0]!=null&&(pa.ci[0]>0||pa.ci[1]<0)?'đúng vậy, density còn thông tin sau khi đã kiểm soát khoảng cách':'chưa đủ bằng chứng, CI còn chứa 0'}.`;
+  renderH4();renderHC()}
+function drawPR(){const svg=$('#prFig svg');const W=svg.clientWidth,H=svg.clientHeight;if(!W||!RK||!RK.ok)return;const L=40,B=32,T=10,Rr=12,X=v=>L+(W-L-Rr)*v,Y=v=>T+(H-T-B)*(1-v);const cols=['#ff6f59','#3b7dd8','#8a6fd1'];
+  let s=`<g stroke="var(--line)">${[0,.25,.5,.75,1].map(v=>`<line x1="${L}" x2="${W-Rr}" y1="${Y(v)}" y2="${Y(v)}"/>`).join('')}</g>`+[0,.5,1].map(v=>`<text x="${L-6}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${v}</text><text x="${X(v)}" y="${H-12}" text-anchor="middle" font-size="12" fill="var(--mute)">${v}</text>`).join('');
+  s+=`<text x="${W-Rr}" y="${H-12}" text-anchor="end" font-size="12" fill="var(--mute)">recall</text><text x="${L+8}" y="${T+26}" font-size="12" fill="var(--mute)">precision</text>`;
+  s+=`<line x1="${L}" x2="${W-Rr}" y1="${Y(RK.nPos/RK.n)}" y2="${Y(RK.nPos/RK.n)}" stroke="var(--mute)" stroke-dasharray="4 4"/>`;
+  RK.rankers.forEach((m,k)=>{s+=`<polyline fill="none" stroke="${cols[k]}" stroke-width="${k?1.6:2.6}" points="${m.pr.map(([r,p])=>`${X(r).toFixed(1)},${Y(p).toFixed(1)}`).join(' ')}"/>`});
+  svg.innerHTML=s;$('#prLeg').innerHTML=RK.rankers.map((m,k)=>`<span><i style="background:${cols[k]}"></i>${esc(m.name.split(' (')[0])} · PR-AUC ${f2(m.ap)}</span>`).join('')+'<span><i style="background:var(--mute)"></i>tỉ lệ hard nền</span>'}
+new ResizeObserver(()=>drawPR()).observe($('#prFig'));
+function renderH4(){const ids=(META.h4||[]);const rows=[];const dD=[],dT=[];
+  for(const id of ids){const rs=ratingsOf(id);const c1=rs.filter(x=>(x.r.cond||1)===1),c10=rs.filter(x=>x.r.cond===10);
+    const m=(a,f)=>a.length?a.reduce((s,x)=>s+f(x.r),0)/a.length:null;const r={id,cls:BY[id].cls,pb:BY[id].pbin,n1:c1.length,n10:c10.length,d1:m(c1,r=>r.d),d10:m(c10,r=>r.d),t1:m(c1,r=>r.sec||0),t10:m(c10,r=>r.sec||0)};rows.push(r);
+    if(r.n1&&r.n10){dD.push(r.d10-r.d1);dT.push(r.t10-r.t1)}}
+  const both=rows.filter(r=>r.n1&&r.n10).length,wd=wilcoxon(dD),wt=wilcoxon(dT);
+  const fmtP=w=>w.p==null?`cần ≥ 5 cặp khác 0 (đang có ${w.n})`:`${w.p<.001?'p < 0.001':'p = '+w.p.toFixed(3)}, r = ${w.r.toFixed(2)} (n = ${w.n})`;
+  $('#h4Txt').textContent=`${ids.length} track H4, ${both} track đã có cả hai điều kiện. Wilcoxon cặp (10 sweep − 1 sweep): độ khó ${fmtP(wd)}; thời gian/track ${fmtP(wt)}.`+(SHEET_V1&&BACK==='sheet'?' Lưu ý: Apps Script đang chạy bản cũ nên chưa lưu được điều kiện sweep; cần deploy lại apps_script.gs (bản v2).':'')+' Đánh giá cũ (trước khi có chế độ 10 sweep) được tính là 1 sweep.';
+  $('#h4Tbl').innerHTML=`<thead><tr><th>Track</th><th>Class</th><th class="r">Point</th><th class="r">Lượt 1 sweep</th><th class="r">Lượt 10 sweep</th><th class="r">Độ khó 1 → 10</th><th class="r">Giây 1 → 10</th></tr></thead><tbody>`+
+    rows.map(r=>`<tr class="click" data-id="${esc(r.id)}"><td><b>${esc(r.id)}</b></td><td>${esc(r.cls)}</td><td class="r num">${esc(r.pb)}</td><td class="r num">${r.n1}</td><td class="r num">${r.n10}</td><td class="r num">${f2(r.d1)} → ${f2(r.d10)}</td><td class="r num">${r.t1==null?'—':Math.round(r.t1)} → ${r.t10==null?'—':Math.round(r.t10)}</td></tr>`).join('')+'</tbody>'}
+function hcRows(){const R=computeRanking();const S=R.scores||{};return ITEMS.map(it=>{const rs=ratingsOf(it.id),ds=rs.map(x=>x.r.d).filter(d=>d>0);return {it,score:S[it.id],n:rs.length,md:ds.length?ds.reduce((a,b)=>a+b,0)/ds.length:null,lab:labelSrc(it.id,R.thr,R.noHard),rc:reasonCodes(it)}}).filter(r=>r.score!=null).sort((a,b)=>b.score-a.score)}
+function renderHC(){const rows=hcRows().slice(0,40);
+  $('#hcTbl').innerHTML=`<thead><tr><th class="r">#</th><th>Track</th><th>Class</th><th class="r">Khoảng cách</th><th class="r">Point</th><th class="r">Điểm khó</th><th class="r">Người chấm TB</th><th>Reason code</th></tr></thead><tbody>`+
+    rows.map((r,i)=>`<tr class="click" data-id="${esc(r.it.id)}"><td class="r num">${i+1}</td><td><b>${esc(r.it.id)}</b></td><td>${esc(r.it.cls)}</td><td class="r num">${r.it.dist} m</td><td class="r num">${r.it.npts}</td><td class="r num">${r.score.toFixed(2)}</td><td class="r num">${r.md==null?'—':r.md.toFixed(1)}${r.lab?' <span class="chipc hot">hard</span>':''}</td><td>${r.rc.map(c=>`<span class="chipc">${esc(c)}</span>`).join('')}</td></tr>`).join('')+'</tbody>'}
+function hardCasesCsv(){const R=computeRanking();const H=['rank','ann_token','sample_token','instance_token','scene','class','class_group','distance_m','num_lidar_pts','difficulty_score','score_version','reason_codes','error_source','n_raters','human_mean_difficulty','hard_label','hard_rule','occlusion_ratio','n_faces_with_pts','rings','config_version'];
+  const q=v=>{const s=String(v??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+  const rule=`mean_difficulty>=${R.thr}${R.noHard?' OR majority eligible=no':''}`;
+  return [H.join(',')].concat(hcRows().map((r,i)=>[i+1,r.it.ann,r.it.sample,r.it.inst,r.it.scene,r.it.cls,r.it.grp,r.it.dist,r.it.npts,r.score.toFixed(4),META.score_version||'0.1.0',r.rc.join('|'),(($('#rkSrc')||{}).value||'union')+(r.n?'+human_rating':''),r.n,r.md==null?'':r.md.toFixed(2),r.lab==null?'':r.lab,rule,r.it.feat?.occl??'',r.it.feat?.n_faces_pts??'',r.it.feat?.rings??'',META.config_version||''].map(q).join(','))).join('\n')}
+$('#bHcCp').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(hardCasesCsv());$('#hcSt').textContent='Đã sao chép hard_cases.csv.'}catch{$('#hcSt').textContent='Trình duyệt chặn sao chép.'}});
+$('#bHcDl').addEventListener('click',()=>{const blob=new Blob(['﻿'+hardCasesCsv()],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`hard_cases_v${META.score_version||'0.1.0'}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);$('#hcSt').textContent='Đã tải hard_cases.csv.'});
+$('#v-xep-hang').addEventListener('click',e=>{const tr=e.target.closest('tr.click');if(tr)go(tr.dataset.id)});
+['#rkThr','#rkNo'].forEach(s=>$(s).addEventListener('change',()=>{RK=null;renderRanking()}));
+
+/* ================= Ưu tiên 1: refit (5.1/5.3), cuboid blind (6.6/6.8), đồng thuận, phân công (6.3/6.4) ================= */
+let REFIT=null,SNAP=null;const SNAP_NAMES={};
+async function loadJSON(u){try{const r=await fetch(u);if(r.ok)return await r.json()}catch{}return null}
+async function loadP1(){REFIT=location.protocol!=='file:'?await loadJSON('refit.json'):null;
+  if(!REFIT)REFIT=await new Promise(ok=>{const sc=document.createElement('script');sc.src='refit.js';sc.onload=()=>ok(window.M45_REFIT||null);sc.onerror=()=>ok(null);document.head.appendChild(sc)});
+  if(SNAP)for(const w of SNAP.rows){SNAP_NAMES[w.rid]=w.name;names[w.rid]=w.name}
+  ALL=withSnap(ALL);RK=null;progress();buildList();fillWho();if(cur){renderOthers();renderRefitPanel();draw3d()}
+  const v=view();if(v==='tong-hop')renderSummary();if(v==='xep-hang')renderRanking();if(v==='dong-thuan')renderAgree();if(v==='auto-human')renderAH()}
+/* đánh giá của nhóm (snapshot Google Sheet) được gộp vào, chỉ đọc; bản ghi trực tiếp luôn được ưu tiên */
+function withSnap(next){if(!SNAP)return next;const o={};for(const k in next)o[k]={...next[k],items:{...(next[k].items||{})}};
+  for(const w of SNAP.rows){const u=(o[w.rid]=o[w.rid]||{items:{},snap:true});if(!u.items[w.pid])u.items[w.pid]=w}return o}
+
+/* ---------- hình học box (hệ box GT: tâm GT ở gốc, trục x dọc chiều dài) ---------- */
+const arr2b=a=>({x:a[0],y:a[1],z:a[2],w:a[3],l:a[4],h:a[5],yaw:a[6]});
+function corners2(b){const c=Math.cos(b.yaw),s=Math.sin(b.yaw),hl=b.l/2,hw=b.w/2;return [[hl,hw],[-hl,hw],[-hl,-hw],[hl,-hw]].map(([u,v])=>[b.x+c*u-s*v,b.y+s*u+c*v])}
+function polyArea(p){let a=0;for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length];a+=p[i][0]*q[1]-q[0]*p[i][1]}return Math.abs(a)/2}
+function clipPoly(subj,cl){let out=subj;const ccw=(()=>{let a=0;for(let i=0;i<cl.length;i++){const q=cl[(i+1)%cl.length];a+=cl[i][0]*q[1]-q[0]*cl[i][1]}return a>0})();
+  const C=ccw?cl:[...cl].reverse();for(let i=0;i<C.length&&out.length;i++){const a=C[i],b=C[(i+1)%C.length],inp=out;out=[];
+    const ins=p=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])>=-1e-12;
+    const X=(p,q)=>{const a1=b[1]-a[1],b1=a[0]-b[0],c1=a1*a[0]+b1*a[1],a2=q[1]-p[1],b2=p[0]-q[0],c2=a2*p[0]+b2*p[1],d=a1*b2-a2*b1;return d?[(b2*c1-b1*c2)/d,(a1*c2-a2*c1)/d]:q};
+    for(let j=0;j<inp.length;j++){const p=inp[j],q=inp[(j+1)%inp.length];if(ins(q)){if(!ins(p))out.push(X(p,q));out.push(q)}else if(ins(p))out.push(X(p,q))}}return out}
+function iou3(a,b){const I2=polyArea(clipPoly(corners2(a),corners2(b))),ov=Math.max(0,Math.min(a.z+a.h/2,b.z+b.h/2)-Math.max(a.z-a.h/2,b.z-b.h/2)),I=I2*ov,U=a.l*a.w*a.h+b.l*b.w*b.h-I;return U>0?I/U:0}
+function yawErr(a,b){let d=Math.abs((((a-b)%Math.PI)+Math.PI)%Math.PI);return Math.min(d,Math.PI-d)*180/Math.PI}
+const gtBox=it=>({x:0,y:0,z:0,w:it.w,l:it.l,h:it.h,yaw:0});
+function boxErr(arr,it){const b=arr2b(arr),g=gtBox(it);return {iou:iou3(b,g),ctr:Math.hypot(b.x,b.y),yaw:yawErr(b.yaw,0)}}
+const HARD=()=>({iou:+(($('#rkIou')||{}).value||.5),yaw:+(($('#rkYaw')||{}).value||30)});
+function boxesOf(id){return ratingsOf(id).filter(x=>Array.isArray(x.r.box)&&x.r.box.length===7)}
+function interIoU(id){const bs=boxesOf(id);if(bs.length<2)return null;let s=0,n=0;for(let i=0;i<bs.length;i++)for(let j=i+1;j<bs.length;j++){s+=iou3(arr2b(bs[i].r.box),arr2b(bs[j].r.box));n++}return s/n}
+
+/* ---------- nguồn nhãn hard (metric_spec §4) ---------- */
+const RF_VARS=[['crop_lshape_prior','L-shape + prior (vùng 1,5×)'],['crop_lshape_data','L-shape chỉ dữ liệu (vùng 1,5×)'],['crop_minrect_prior','Min-rect + prior (vùng 1,5×)'],['crop_minrect_data','Min-rect chỉ dữ liệu (vùng 1,5×)'],
+  ['trap_lshape_prior','TRAP: L-shape + prior, chỉ point trong box GT'],['trap_lshape_data','TRAP: L-shape chỉ dữ liệu, chỉ point trong box GT'],['trap_minrect_prior','TRAP: min-rect + prior'],['trap_minrect_data','TRAP: min-rect chỉ dữ liệu']];
+function rfVar(){return ($('#rfVar')&&$('#rfVar').value)||'crop_lshape_prior'}
+function refitHard(id){const r=REFIT&&REFIT.items[id];if(!r)return null;const e=r[rfVar()];if(!e)return null;if(e.fail||e.yaw==null)return 1;const H=HARD();return e.iou<H.iou||e.yaw>H.yaw?1:0}
+function cuboidHard(id){const it=BY[id],bs=boxesOf(id);if(!bs.length)return null;const H=HARD();
+  const any=bs.some(x=>{const e=boxErr(x.r.box,it);return e.iou<H.iou||e.yaw>H.yaw});const ii=interIoU(id);return any||(ii!=null&&ii<H.iou)?1:0}
+function labelSrc(id,thr,noHard){const src=($('#rkSrc')&&$('#rkSrc').value)||'union';
+  if(src==='rating')return labelOf(id,thr,noHard);if(src==='refit')return refitHard(id);if(src==='auto')return autoHard(id);if(src==='cuboid')return cuboidHard(id);
+  const a=AUTO?autoHard(id):refitHard(id),b=cuboidHard(id),t=BY[id].trk&&BY[id].trk.flags.length?1:0;if(a==null&&b==null)return null;return (a||b||t)?1:0}
+function srcText(){const src=($('#rkSrc')&&$('#rkSrc').value)||'union',H=HARD();
+  return {rating:'Nhãn tạm từ đánh giá người: độ khó trung bình ≥ ngưỡng (hoặc đa số "Không đủ điều kiện").',
+    refit:`Nhãn từ refit (${rfVar()}): IoU 3D với GT < ${H.iou} hoặc sai số yaw > ${H.yaw}°.`,auto:`Nhãn từ cuboid Auto (máy gán, 10 sweep cho vật đứng yên): IoU 3D với GT < ${H.iou} hoặc sai số yaw > ${H.yaw}°.`,
+    cuboid:`Nhãn từ cuboid người gán blind: có box IoU < ${H.iou} hoặc yaw > ${H.yaw}° so với GT, hoặc IoU giữa 2 người < ${H.iou}.`,
+    union:`Hợp nguồn theo metric_spec §4: cuboid Auto (hoặc refit) hoặc cuboid người gán có IoU < ${H.iou} hoặc yaw > ${H.yaw}°, hoặc IoU giữa 2 người < ${H.iou}, hoặc cờ TRACK_INCONSISTENT.`}[src]}
+
+/* ---------- công cụ gán cuboid blind (BEV) ---------- */
+const ED={on:false,b:null,placed:false,unsure:false,sec:0,t0:0,drag:null};
+const toGT=b=>{const r=-V.P.rot,c=Math.cos(r),s=Math.sin(r);return [+(c*b.x-s*b.y).toFixed(3),+(s*b.x+c*b.y).toFixed(3),+(b.zb+b.h/2).toFixed(3),+b.w.toFixed(3),+b.l.toFixed(3),+b.h.toFixed(3),+(Math.atan2(Math.sin(b.yaw-V.P.rot),Math.cos(b.yaw-V.P.rot))).toFixed(4)]};
+const fromGT=(a,rot)=>{const c=Math.cos(rot),s=Math.sin(rot);return {x:c*a[0]-s*a[1],y:s*a[0]+c*a[1],zb:a[2]-a[5]/2,w:a[3],l:a[4],h:a[5],yaw:a[6]+rot}};
+function priorOf(it){const p=REFIT&&REFIT.meta&&REFIT.meta.prior&&REFIT.meta.prior[it.cat];return p||[1.9,4.6,1.7]}
+function initBox(it){const D=V.P,pr=priorOf(it);let zmin=Infinity;for(let i=0;i<D.n;i++)zmin=Math.min(zmin,D.P[3*i+2]);
+  let sx=0,sy=0,n=0;for(let i=0;i<D.n;i++)if(D.P[3*i+2]>zmin+.2){sx+=D.P[3*i];sy+=D.P[3*i+1];n++}
+  if(!n)for(let i=0;i<D.n;i++){sx+=D.P[3*i];sy+=D.P[3*i+1];n++}
+  return {x:n?sx/n:0,y:n?sy/n:0,zb:isFinite(zmin)?zmin:-pr[2]/2,w:pr[0],l:pr[1],h:pr[2],yaw:Math.PI/2}}
+function initED(it){ED.on=false;ED.drag=null;const m=myItems()[it.id];
+  if(m&&Array.isArray(m.box)){ED.b=fromGT(m.box,V.P.rot);ED.placed=true;ED.unsure=!!m.unsure;ED.sec=m.bsec||0}else{ED.b=null;ED.placed=false;ED.unsure=false;ED.sec=0}
+  $('#edp').hidden=true;paintCub()}
+function paintCub(){const b=ED.b;$('#cubSt').textContent=ED.placed&&b?`Đã đặt: ${b.l.toFixed(2)} × ${b.w.toFixed(2)} × ${b.h.toFixed(2)} m${ED.unsure?' · không chắc':''}`:'Chưa đặt cuboid';
+  $('#bCub').textContent=ED.placed?'Sửa cuboid':'Gán cuboid';const m=myItems()[cur],it=BY[cur];
+  if(m&&Array.isArray(m.box)&&it){const e=boxErr(m.box,it),ii=interIoU(cur);$('#cubRes').innerHTML=`Sau khi lưu, so với GT: IoU 3D <b>${e.iou.toFixed(2)}</b> · lệch tâm ${e.ctr.toFixed(2)} m · lệch yaw ${e.yaw.toFixed(1)}°${ii!=null?` · IoU giữa các người gán ${ii.toFixed(2)}`:''}${autoOf(cur)?` · IoU với box Auto ${iou3(arr2b(m.box),arr2b(autoOf(cur).box)).toFixed(2)} (Auto ↔ GT ${autoOf(cur).iou.toFixed(2)})`:''}${e.iou<HARD().iou||e.yaw>HARD().yaw?' · <span class="chipc hot">hard</span>':''}`}else $('#cubRes').textContent='Kết quả so với GT chỉ hiện sau khi lưu (blind).'}
+function edStart(){const it=BY[cur];if(!ED.b)ED.b=initBox(it);ED.on=true;$('#tBox').checked=false;drawOverlays();ED.t0=Date.now();V.yaw=0;V.pitch=Math.PI/2;$('#tGt').checked=false;
+  $$('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p==='bev'));$('#edp').hidden=false;syncEd();draw3d();$('#fig3').scrollIntoView({block:'nearest'})}
+function edStop(){if(ED.on){ED.sec+=(Date.now()-ED.t0)/1000;ED.on=false;ED.placed=true}$('#edp').hidden=true;ED.drag=null;paintCub();draw3d()}
+function syncEd(){const b=ED.b;$('#edZ').value=b.zb;$('#edH').value=b.h;$('#edZo').textContent=b.zb.toFixed(2)+' m';$('#edHo').textContent=b.h.toFixed(2)+' m';
+  $('#edInfo').textContent=`${b.l.toFixed(2)} × ${b.w.toFixed(2)} m · hướng ${(((b.yaw*180/Math.PI)%360)+360)%360|0}°`;$('#edU').checked=ED.unsure}
+function scr(e){const r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
+const w2s=(x,y)=>[V.ox+V.S*x,V.oy-V.S*y],s2w=(sx,sy)=>[(sx-V.ox)/V.S,-(sy-V.oy)/V.S];
+function edHandles(){const b=ED.b,c=Math.cos(b.yaw),s=Math.sin(b.yaw),u=[c,s],v=[-s,c],P=(a,k)=>[b.x+u[0]*a+v[0]*k,b.y+u[1]*a+v[1]*k];
+  return {front:P(b.l/2,0),back:P(-b.l/2,0),left:P(0,b.w/2),right:P(0,-b.w/2),rot:P(b.l/2+26/V.S,0)}}
+function edDown(e){if(!ED.on||!ED.b)return false;const [sx,sy]=scr(e),[wx,wy]=s2w(sx,sy),H=edHandles();
+  for(const k in H){const [hx,hy]=w2s(...H[k]);if(Math.hypot(hx-sx,hy-sy)<12){ED.drag={k};return true}}
+  const b=ED.b,c=Math.cos(b.yaw),s=Math.sin(b.yaw),du=(wx-b.x)*c+(wy-b.y)*s,dv=-(wx-b.x)*s+(wy-b.y)*c;
+  if(Math.abs(du)<=b.l/2&&Math.abs(dv)<=b.w/2){ED.drag={k:'move',ox:wx-b.x,oy:wy-b.y};return true}return true}
+function edMove(e){const d=ED.drag,b=ED.b;if(!d)return;const [wx,wy]=s2w(...scr(e)),c=Math.cos(b.yaw),s=Math.sin(b.yaw);
+  if(d.k==='move'){b.x=wx-d.ox;b.y=wy-d.oy}
+  else if(d.k==='rot'){b.yaw=Math.atan2(wy-b.y,wx-b.x)}
+  else{const du=(wx-b.x)*c+(wy-b.y)*s,dv=-(wx-b.x)*s+(wy-b.y)*c;
+    if(d.k==='front'||d.k==='back'){const sg=d.k==='front'?1:-1,nl=Math.max(.1,sg*du+b.l/2),sh=sg*(nl-b.l)/2;b.x+=c*sh;b.y+=s*sh;b.l=nl}
+    else{const sg=d.k==='left'?1:-1,nw=Math.max(.1,sg*dv+b.w/2),sh=sg*(nw-b.w)/2;b.x+=-s*sh;b.y+=c*sh;b.w=nw}}
+  syncEd();draw3d()}
+function boxView(b){const c=Math.cos(b.yaw),s=Math.sin(b.yaw);return [[1,1,0],[-1,1,0],[-1,-1,0],[1,-1,0],[1,1,1],[-1,1,1],[-1,-1,1],[1,-1,1]].map(([a,k,t])=>{const u=a*b.l/2,v=k*b.w/2;return [b.x+c*u-s*v,b.y+s*u+c*v,b.zb+t*b.h]})}
+function gtArrView(a){return boxView(fromGT(a,V.P.rot))}
+function extraBoxes(lines,pr,g){const D=V.P;if(!D||!BY[D.id])return;const it=BY[D.id],reveal=!!myItems()[it.id]&&!ED.on;
+  if(reveal&&$('#tRf')&&$('#tRf').checked&&REFIT&&REFIT.items[it.id]){const e=REFIT.items[it.id][rfVar()];if(e&&e.box)lines(gtArrView(e.box),'#5aa9ff',[6,4])}
+  if(reveal&&$('#tAuto')&&$('#tAuto').checked&&autoOf(it.id))lines(gtArrView(autoOf(it.id).box),'#7cf59a',[2,4]);
+  if(reveal&&$('#tOth')&&$('#tOth').checked)for(const x of boxesOf(it.id))if(x.uid!==me)lines(gtArrView(x.r.box),'#c58cff',[3,3]);
+  if(ED.b&&(ED.on||ED.placed)){lines(boxView(ED.b),'#ffd23f',[]);
+    if(ED.on){const H=edHandles();g.fillStyle='#ffd23f';for(const k in H){const [x,y]=w2s(...H[k]);g.beginPath();g.arc(x,y,k==='rot'?7:5,0,7);g.fill()}
+      const [fx,fy]=w2s(...H.front),[rx,ry]=w2s(...H.rot);g.strokeStyle='#ffd23f';g.beginPath();g.moveTo(fx,fy);g.lineTo(rx,ry);g.stroke()}}}
+function renderRefitPanel(){const el=$('#rfTbl');if(!el)return;const r=REFIT&&REFIT.items[cur];if(!r){el.innerHTML='<tr><td class="mute">Chưa có dữ liệu refit.</td></tr>';return}
+  el.innerHTML=`<thead><tr><th>Refit (${r.n_crop} point vùng 1,5× sau khi bỏ mặt đất · ${r.n_inbox} point trong box)</th><th class="r">IoU 3D</th><th class="r">Lệch tâm</th><th class="r">Lệch yaw</th></tr></thead><tbody>`+
+    RF_VARS.map(([k,l])=>{const e=r[k];return `<tr><td>${esc(l)}</td><td class="r num">${e?e.iou.toFixed(2):'—'}${e&&e.hard?' <span class="chipc hot">hard</span>':''}</td><td class="r num">${e&&e.ctr!=null?e.ctr.toFixed(2)+' m':'không fit được'}</td><td class="r num">${e&&e.yaw!=null?e.yaw.toFixed(1)+'°':'—'}</td></tr>`}).join('')+'</tbody>'}
+
+/* ---------- Krippendorff α (dữ liệu thiếu, nhiều người chấm) ---------- */
+function kAlpha(units,metric){const U=units.filter(u=>u.length>=2);if(U.length<2)return {a:null,n:U.length};const vals=[...new Set(U.flat())].sort((a,b)=>a-b),ix=new Map(vals.map((v,i)=>[v,i])),K=vals.length;
+  const o=Array.from({length:K},()=>new Array(K).fill(0));for(const u of U){const m=u.length;for(let i=0;i<m;i++)for(let j=0;j<m;j++)if(i!==j)o[ix.get(u[i])][ix.get(u[j])]+=1/(m-1)}
+  const nc=o.map(r=>r.reduce((a,b)=>a+b,0)),n=nc.reduce((a,b)=>a+b,0);
+  const d2=(c,k)=>{if(metric==='nominal')return c===k?0:1;if(metric==='interval')return (vals[c]-vals[k])**2;const lo=Math.min(c,k),hi=Math.max(c,k);let s=0;for(let g=lo;g<=hi;g++)s+=nc[g];return (s-(nc[c]+nc[k])/2)**2};
+  let Do=0,De=0;for(let c=0;c<K;c++)for(let k=0;k<K;k++){const d=d2(c,k);Do+=o[c][k]*d;De+=nc[c]*nc[k]*d}return {a:De?1-(n-1)*Do/De:null,n:U.length}}
+
+/* ---------- phân công 2 người / object + bộ calibration (task 6.3, 6.4) ---------- */
+function team(){if(SNAP)return [...new Map(SNAP.rows.map(w=>[w.rid,w.name])).entries()];
+  return Object.keys(ALL).filter(u=>Object.keys(ALL[u].items||{}).length>=10&&names[u]).sort((a,b)=>Object.keys(ALL[b].items).length-Object.keys(ALL[a].items).length).map(u=>[u,names[u]])}
+function whoami(){let w='';try{w=localStorage.getItem('m45_who')||''}catch{}return w||(me&&team().some(t=>t[0]===me)?me:'')}
+function fillWho(){const s=$('#who');if(!s)return;const T=team(),w=whoami();s.innerHTML='<option value="">— chọn —</option>'+T.map(([id,n])=>`<option value="${esc(id)}"${id===w?' selected':''}>${esc(n)}</option>`).join('')}
+function calibSet(){const out=[],seen=new Set();for(const g of Object.keys(GRP))for(const pb of ['1-5','21+']){const c=ITEMS.filter(it=>it.grp===g&&it.pbin===pb).sort((a,b)=>((parseInt(a.id.slice(1))*7919)%997)-((parseInt(b.id.slice(1))*7919)%997))[0];if(c&&!seen.has(c.id)){out.push(c.id);seen.add(c.id)}}return out}
+function assignment(){const T=team().map(t=>t[0]);if(!T.length)return null;const cal=new Set(calibSet()),load=Object.fromEntries(T.map(t=>[t,0])),need={};
+  const rated=id=>new Set(ratingsOf(id).map(x=>x.uid).filter(u=>T.includes(u)));
+  for(const it of ITEMS)for(const u of rated(it.id))load[u]++;
+  for(const it of ITEMS){const have=rated(it.id),want=cal.has(it.id)?T.length:2,add=[];let k=parseInt(it.id.slice(1));
+    while(have.size+add.length<want){const cand=T.filter(t=>!have.has(t)&&!add.includes(t)).sort((a,b)=>load[a]-load[b]||((T.indexOf(a)-k+40*T.length)%T.length)-((T.indexOf(b)-k+40*T.length)%T.length));if(!cand.length)break;add.push(cand[0]);load[cand[0]]++;k++}
+    need[it.id]={have:[...have],add,calib:cal.has(it.id)}}
+  return {need,cal:[...cal],T}}
+function assignedTo(rid){const A=assignment();if(!A||!rid)return [];return ITEMS.filter(it=>A.need[it.id].add.includes(rid)).map(it=>it.id)}
+function assignCsv(){const A=assignment();const nm=Object.fromEntries(team());const L=['pilot_id,class,class_group,pts_bin,dist_bin,calibration,da_cham,giao_them'];
+  for(const it of ITEMS){const a=A.need[it.id];L.push([it.id,it.cls,it.grp,it.pbin,it.dbin,a.calib?1:0,a.have.map(u=>nm[u]).join('|'),a.add.map(u=>nm[u]).join('|')].join(','))}return L.join('\n')}
+function renderAgree(){if(!loaded)return;const ids=ITEMS.map(i=>i.id);
+  const ud=ids.map(id=>ratingsOf(id).map(x=>x.r.d).filter(d=>d>0)),ue=ids.map(id=>ratingsOf(id).map(x=>({ok:0,prior:1,no:2})[x.r.e]).filter(v=>v!=null));
+  const aD=kAlpha(ud,'ordinal'),aE=kAlpha(ue,'nominal'),boxes=ids.map(id=>boxesOf(id).length),ii=ids.map(interIoU).filter(v=>v!=null).sort((a,b)=>a-b);
+  const fa=v=>v==null?'—':v.toFixed(2);
+  $('#agTitle').textContent=aD.n<2?'Chưa đủ object có 2 người chấm để đo đồng thuận':`Đồng thuận độ khó: Krippendorff α = ${fa(aD.a)} trên ${aD.n} object có ≥ 2 người chấm`;
+  const kp=[[`${aD.n}/${ids.length}`,'object có ≥ 2 người chấm'],[fa(aD.a),'α độ khó (ordinal)'],[fa(aE.a),'α đủ điều kiện (nominal)'],[boxes.reduce((a,b)=>a+b,0),'cuboid đã gán'],[ii.length?ii[ii.length>>1].toFixed(2):'—','IoU trung vị giữa 2 người gán']];
+  $('#agKpis').innerHTML=kp.map(([a,b])=>`<div class="kpi"><b class="num">${esc(a)}</b><span>${esc(b)}</span></div>`).join('');
+  const A=assignment(),T=team(),nm=Object.fromEntries(T);if(!A){$('#asTbl').innerHTML='<tr><td class="mute">Chưa có dữ liệu nhóm.</td></tr>';return}
+  const per=Object.fromEntries(A.T.map(t=>[t,{done:0,add:0}]));for(const id of ids){for(const u of A.need[id].have)per[u].done++;for(const u of A.need[id].add)per[u].add++}
+  const cov=ids.filter(id=>A.need[id].have.length>=2).length;
+  $('#asTxt').textContent=`Mục tiêu tracker: mỗi object 2 người chấm, 10 object calibration cả 4 người. Hiện ${cov}/${ids.length} object đủ 2 người. Phân công thêm ưu tiên người đang ít việc, luân phiên theo mã track.`;
+  $('#asTbl').innerHTML='<thead><tr><th>Người</th><th class="r">Đã chấm</th><th class="r">Được giao thêm</th><th class="r">Tổng sau khi xong</th></tr></thead><tbody>'+A.T.map(t=>`<tr><td>${esc(nm[t])}${t===whoami()?' (bạn)':''}</td><td class="r num">${per[t].done}</td><td class="r num">${per[t].add}</td><td class="r num">${per[t].done+per[t].add}</td></tr>`).join('')+'</tbody>';
+  $('#calTbl').innerHTML=`<thead><tr><th>Track</th><th>Class</th><th class="r">Point</th>${A.T.map(t=>`<th class="r">${esc(nm[t].split(' ').pop())}</th>`).join('')}<th class="r">Độ khó (min–max)</th></tr></thead><tbody>`+
+    A.cal.map(id=>{const rs=ratingsOf(id),ds=rs.map(x=>x.r.d).filter(d=>d>0);return `<tr class="click" data-id="${esc(id)}"><td><b>${esc(id)}</b></td><td>${esc(BY[id].cls)}</td><td class="r num">${BY[id].npts}</td>${A.T.map(t=>{const r=rs.find(x=>x.uid===t);return `<td class="r num">${r?r.r.d:'·'}</td>`}).join('')}<td class="r num">${ds.length?Math.min(...ds)+'–'+Math.max(...ds):'—'}</td></tr>`}).join('')+'</tbody>';
+  const w=whoami(),mine=assignedTo(w);$('#myTasks').innerHTML=w?(mine.length?`<b>${mine.length} track được giao cho ${esc(nm[w])}:</b> `+mine.map(id=>`<a href="#${esc(id)}" class="chipc">${esc(id)}</a>`).join(''):'Không có track nào cần chấm thêm.'):'Chọn tên của bạn ở trên để xem danh sách track được giao.';
+  const rows=ids.map(id=>({id,ii:interIoU(id),n:boxesOf(id).length})).filter(r=>r.n);
+  $('#boxTbl').innerHTML=rows.length?'<thead><tr><th>Track</th><th class="r">Số cuboid</th><th class="r">IoU giữa người gán</th><th class="r">IoU với GT (TB)</th></tr></thead><tbody>'+rows.map(r=>{const es=boxesOf(r.id).map(x=>boxErr(x.r.box,BY[r.id]).iou);return `<tr class="click" data-id="${esc(r.id)}"><td><b>${esc(r.id)}</b></td><td class="r num">${r.n}</td><td class="r num">${r.ii==null?'—':r.ii.toFixed(2)}</td><td class="r num">${(es.reduce((a,b)=>a+b,0)/es.length).toFixed(2)}</td></tr>`}).join('')+'</tbody>':'<tr><td class="mute">Chưa có cuboid nào. Mở một track, bấm "Gán cuboid" trong phiếu đánh giá.</td></tr>'}
+function renderRefitSummary(){const el=$('#rfSum');if(!el||!REFIT)return;const H=HARD();const it=REFIT.items,ids=Object.keys(it);const med=a=>{const s=a.filter(v=>v!=null).sort((x,y)=>x-y);return s.length?s[s.length>>1]:null};
+  const bins=[['1-5',1,6],['6-20',6,21],['21-99',21,100],['≥100',100,1e9]];
+  el.innerHTML='<thead><tr><th>Biến thể refit</th><th class="r">IoU trung vị</th>'+bins.map(b=>`<th class="r">${b[0]} pt</th>`).join('')+'<th class="r">Lệch tâm TV</th><th class="r">Lệch yaw TV</th><th class="r">% hard</th></tr></thead><tbody>'+
+    RF_VARS.map(([k,l])=>{const v=ids.map(i=>it[i][k]);return `<tr${k.startsWith('trap')?' style="color:var(--mute)"':''}><td>${esc(l)}</td><td class="r num">${f2(med(v.map(e=>e.iou)))}</td>`+bins.map(([,lo,hi])=>`<td class="r num">${f2(med(ids.filter(i=>BY[i].npts>=lo&&BY[i].npts<hi).map(i=>it[i][k].iou)))}</td>`).join('')+`<td class="r num">${f2(med(v.map(e=>e.ctr)))} m</td><td class="r num">${f2(med(v.map(e=>e.yaw)))}°</td><td class="r num">${pc(v.filter(e=>e.fail||e.yaw==null||e.iou<H.iou||e.yaw>H.yaw).length/v.length)}</td></tr>`}).join('')+'</tbody>';
+  const a=ids.map(i=>it[i].crop_lshape_prior.iou),b=ids.map(i=>it[i].trap_lshape_prior.iou),mean=x=>x.reduce((p,q)=>p+q,0)/x.length;
+  $('#rfTxt').textContent=`Trap test (task 5.3): chỉ dùng point trong box GT, IoU trung vị của L-shape + prior tăng từ ${f2(med(a))} lên ${f2(med(b))} (trung bình +${f2(mean(b)-mean(a))}), tức cắt point theo GT cho kết quả lạc quan giả. % hard tính theo ngưỡng đang chọn ở trên (IoU < ${H.iou} hoặc yaw > ${H.yaw}°). ${REFIT.meta.version} · ${REFIT.meta.generated}.`;
+  const rows=Object.keys(GRP).map(g=>{const s=ids.filter(i=>BY[i].grp===g);const x=s.map(i=>Math.log1p(BY[i].npts)),y=s.map(i=>1-it[i][rfVar()].iou);
+    const st=(META.rules&&META.rules.stats)||{seed:2026},rnd=rng32((st.seed||2026)+7),bs=[];for(let k=0;k<500;k++){const ii=s.map(()=>Math.floor(rnd()*s.length));bs.push(spearman(ii.map(j=>x[j]),ii.map(j=>y[j])))}
+    return {g,n:s.length,r:spearman(x,y),ci:[pct(bs,.025),pct(bs,.975)]}});
+  $('#clsTbl').innerHTML='<thead><tr><th>Nhóm class</th><th class="r">n</th><th class="r">ρ log(point) ~ 1−IoU refit</th><th class="r">CI 95%</th></tr></thead><tbody>'+rows.map(r=>`<tr><td>${esc(GRP[r.g])}</td><td class="r num">${r.n}</td><td class="r num">${f2(r.r)}</td><td class="r num">${f2(r.ci[0])} – ${f2(r.ci[1])}</td></tr>`).join('')+'</tbody>'}
+
+/* ---------- sự kiện ---------- */
+$('#bCub').addEventListener('click',()=>{if(ED.on)edStop();else edStart()});
+$('#edDone').addEventListener('click',edStop);
+$('#edReset').addEventListener('click',()=>{ED.b=initBox(BY[cur]);syncEd();draw3d()});
+$('#edZ').addEventListener('input',e=>{ED.b.zb=+e.target.value;syncEd();draw3d()});
+$('#edH').addEventListener('input',e=>{ED.b.h=+e.target.value;syncEd();draw3d()});
+$('#edU').addEventListener('change',e=>{ED.unsure=e.target.checked;paintCub()});
+['#tRf','#tOth','#tAuto'].forEach(s=>$(s).addEventListener('change',draw3d));
+$('#rfVar').addEventListener('change',()=>{RK=null;draw3d();renderRefitPanel();if(view()==='xep-hang')renderRanking()});
+['#rkSrc','#rkIou','#rkYaw'].forEach(q=>$(q).addEventListener('change',()=>{RK=null;renderRanking();if(cur)paintCub()}));
+$('#who').addEventListener('change',e=>{try{localStorage.setItem('m45_who',e.target.value)}catch{}renderAgree();buildList();progress()});
+$('#v-dong-thuan').addEventListener('click',e=>{const tr=e.target.closest('tr.click');if(tr)go(tr.dataset.id)});
+$('#bAsDl').addEventListener('click',()=>{const blob=new Blob(['\ufeff'+assignCsv()],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='assignment.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);$('#asSt').textContent='Đã tải assignment.csv.'});
+$('#bAsCp').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(assignCsv());$('#asSt').textContent='Đã sao chép assignment.csv.'}catch{$('#asSt').textContent='Trình duyệt chặn sao chép.'}});
+
+/* ================= Auto and human label: cuboid máy gán (Auto) đặt cạnh đánh giá + cuboid của người ================= */
+let AUTO=null,ahSort='iou',ahDir=1;
+async function loadAuto(){AUTO=location.protocol!=='file:'?await loadJSON('auto_label.json'):null;
+  if(!AUTO)AUTO=await new Promise(ok=>{const sc=document.createElement('script');sc.src='auto_label.js';sc.onload=()=>ok(window.M45_AUTO||null);sc.onerror=()=>ok(null);document.head.appendChild(sc)});
+  RK=null;if(cur){paintCub();draw3d()}if(view()==='auto-human')renderAH();if(view()==='xep-hang')renderRanking()}
+function autoOf(id){return AUTO&&AUTO.items[id]||null}
+function autoHard(id){const a=autoOf(id);if(!a)return null;const H=HARD();return a.iou<H.iou||a.yaw>H.yaw?1:0}
+function humanMean(id){const ds=ratingsOf(id).map(x=>x.r.d).filter(d=>d>0);return ds.length?ds.reduce((a,b)=>a+b,0)/ds.length:null}
+function humanElig(id){const rs=ratingsOf(id);if(!rs.length)return '';const c={ok:0,prior:0,no:0};rs.forEach(x=>{if(c[x.r.e]!=null)c[x.r.e]++});return Object.entries(c).sort((a,b)=>b[1]-a[1])[0][0]}
+function ahRows(){const H=HARD();return ITEMS.map(it=>{const a=autoOf(it.id),bs=boxesOf(it.id),es=bs.map(x=>boxErr(x.r.box,it)),md=humanMean(it.id);
+  const ahIoU=a&&bs.length?bs.reduce((s,x)=>s+iou3(arr2b(a.box),arr2b(x.r.box)),0)/bs.length:null;
+  const hHard=md==null?null:(md>=4||humanElig(it.id)==='no')?1:0,aHard=a?(a.iou<H.iou||a.yaw>H.yaw?1:0):null;
+  return {it,a,md,n:ratingsOf(it.id).length,elig:humanElig(it.id),nb:bs.length,hbIoU:es.length?es.reduce((s,e)=>s+e.iou,0)/es.length:null,ahIoU,aHard,hHard,
+    dis:aHard!=null&&hHard!=null&&aHard!==hHard}})}
+function renderAH(){if(!loaded)return;const R=ahRows(),H=HARD(),med=v=>{const s=v.filter(x=>x!=null).sort((a,b)=>a-b);return s.length?s[s.length>>1]:null};
+  if(!AUTO){$('#ahTitle').textContent='Chưa tải được auto_label.json';return}
+  const ai=R.map(r=>r.a&&r.a.iou),hm=R.filter(r=>r.md!=null&&r.a),rho=spearman(hm.map(r=>r.md),hm.map(r=>1-r.a.iou));
+  $('#ahTitle').textContent=`Máy gán đủ ${R.filter(r=>r.a).length} track, IoU trung vị ${f2(med(ai))}; độ khó người chấm đi cùng chiều với lỗi của máy (Spearman ρ = ${f2(rho)})`;
+  const kp=[[R.filter(r=>r.a).length,'cuboid Auto (máy gán)'],[f2(med(ai)),'IoU 3D trung vị Auto ↔ GT'],[pc(R.filter(r=>r.aHard).length/R.length),`Auto hard (IoU < ${H.iou} hoặc yaw > ${H.yaw}°)`],
+    [`${R.filter(r=>r.n).length}/${R.length}`,'track có đánh giá của người'],[R.reduce((s,r)=>s+r.nb,0),'cuboid do người gán'],[R.filter(r=>r.dis).length,'track máy và người bất đồng về hard']];
+  $('#ahKpis').innerHTML=kp.map(([a,b])=>`<div class="kpi"><b class="num">${esc(a)}</b><span>${esc(b)}</span></div>`).join('');
+  const bins=[['1-5',1,6],['6-20',6,21],['21-99',21,100],['≥100',100,1e9]],rf=REFIT&&REFIT.items;
+  const row=(l,f)=>`<tr><td>${l}</td>${bins.map(([,lo,hi])=>`<td class="r num">${f2(med(ITEMS.filter(i=>i.npts>=lo&&i.npts<hi).map(f)))}</td>`).join('')}<td class="r num">${f2(med(ITEMS.filter(i=>!i.moving).map(f)))}</td><td class="r num">${f2(med(ITEMS.filter(i=>i.moving).map(f)))}</td><td class="r num">${f2(med(ITEMS.map(f)))}</td></tr>`;
+  $('#ahBins').innerHTML=`<thead><tr><th>IoU 3D trung vị với GT</th>${bins.map(b=>`<th class="r">${b[0]} point</th>`).join('')}<th class="r">Đứng yên</th><th class="r">Đang chạy</th><th class="r">Tất cả</th></tr></thead><tbody>`+
+    row('Auto (10 sweep cho vật đứng yên)',i=>autoOf(i.id)&&autoOf(i.id).iou)+(rf?row('Refit L-shape + prior, 1 sweep',i=>rf[i.id]&&rf[i.id].crop_lshape_prior.iou):'')+
+    row('Cuboid người gán (TB mỗi track)',i=>{const r=R.find(x=>x.it.id===i.id);return r&&r.hbIoU})+'</tbody>';
+  const f=$('#ahF').value;let L=R.filter(r=>f==='all'||(f==='ahard'&&r.aHard)||(f==='hhard'&&r.hHard)||(f==='dis'&&r.dis)||(f==='box'&&r.nb));
+  const key={iou:r=>r.a?r.a.iou:9,npts:r=>r.it.npts,md:r=>r.md??-1,dis:r=>r.dis?0:1,id:r=>r.it.id}[ahSort];L=[...L].sort((a,b)=>{const p=key(a),q=key(b);return (p<q?-1:p>q?1:0)*ahDir});
+  const H2=[['id','Track'],['cls','Class'],['npts','Point',1],['iou','Auto IoU',1],['ctr','Auto lệch tâm',1],['yaw','Auto lệch yaw',1],['md','Người: độ khó TB',1],['el','Người: đủ đk'],['nb','Cuboid người',1],['ah','IoU Auto ↔ người',1],['dis','Hard (máy / người)']];
+  $('#ahTbl').innerHTML=`<thead><tr>${H2.map(([k,l,r])=>`<th class="${r?'r':''}" data-k="${k}">${l}${ahSort===k?(ahDir>0?' ↑':' ↓'):''}</th>`).join('')}</tr></thead><tbody>`+
+    L.map(r=>`<tr class="click" data-id="${esc(r.it.id)}"><td><b>${esc(r.it.id)}</b>${r.it.moving?' <span class="mute">chạy</span>':''}</td><td>${esc(r.it.cls)}</td><td class="r num">${r.it.npts}</td><td class="r num">${r.a?r.a.iou.toFixed(2):'—'}</td><td class="r num">${r.a?r.a.ctr.toFixed(2)+' m':'—'}</td><td class="r num">${r.a?r.a.yaw.toFixed(0)+'°':'—'}</td>`+
+      `<td class="r num">${r.md==null?'—':r.md.toFixed(1)+' <span class="mute">('+r.n+')</span>'}</td><td>${esc(ELIG[r.elig]||'—')}</td><td class="r num">${r.nb||'—'}${r.hbIoU!=null?' <span class="mute">IoU '+r.hbIoU.toFixed(2)+'</span>':''}</td><td class="r num">${r.ahIoU==null?'—':r.ahIoU.toFixed(2)}</td>`+
+      `<td>${r.aHard==null?'—':r.aHard?'<span class="chipc hot">máy: hard</span>':'<span class="chipc">máy: ổn</span>'} ${r.hHard==null?'':r.hHard?'<span class="chipc hot">người: hard</span>':'<span class="chipc">người: ổn</span>'}</td></tr>`).join('')+'</tbody>';
+  $('#ahCount').textContent=`${L.length} track`}
+function ahCsv(){const R=ahRows();const H=['track','label_source','annotator','ann_token','class','num_lidar_pts','distance_m','moving','box_x','box_y','box_z','box_w','box_l','box_h','box_yaw','iou_gt','center_err_m','yaw_err_deg','difficulty','eligible','reasons','seconds','auto_version'];
+  const q=v=>{const s=String(v??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};const out=[H.join(',')];
+  for(const r of R){const it=r.it;if(r.a)out.push([it.id,'auto','Auto',it.ann,it.cls,it.npts,it.dist,it.moving?1:0,...r.a.box,r.a.iou,r.a.ctr,r.a.yaw,'','','','',AUTO.meta.version].map(q).join(','));
+    for(const {uid,r:x} of ratingsOf(it.id)){const e=Array.isArray(x.box)?boxErr(x.box,it):null;out.push([it.id,'human',names[uid]||uid,it.ann,it.cls,it.npts,it.dist,it.moving?1:0,...(x.box||['','','','','','','']),e?e.iou.toFixed(4):'',e?e.ctr.toFixed(3):'',e?e.yaw.toFixed(2):'',x.d||'',x.e||'',(x.reasons||[]).join('|'),x.sec||'',''].map(q).join(','))}}
+  return out.join('\n')}
+$('#ahF').addEventListener('change',renderAH);
+$('#v-auto-human').addEventListener('click',e=>{const th=e.target.closest('th[data-k]');if(th){const k={cls:'id',ctr:'iou',yaw:'iou',el:'md',nb:'md',ah:'iou'}[th.dataset.k]||th.dataset.k;ahDir=ahSort===k?-ahDir:1;ahSort=k;renderAH();return}const tr=e.target.closest('tr.click');if(tr)go(tr.dataset.id)});
+$('#bAhCp').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(ahCsv());$('#ahSt').textContent='Đã sao chép auto_and_human_label.csv.'}catch{$('#ahSt').textContent='Trình duyệt chặn sao chép.'}});
+$('#bAhDl').addEventListener('click',()=>{const blob=new Blob(['﻿'+ahCsv()],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='auto_and_human_label.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);$('#ahSt').textContent='Đã tải auto_and_human_label.csv.'});
+
+window.__m45={ED,V,edHandles};
 /* ---------- định tuyến ---------- */
-const view=()=>{const h=location.hash.slice(1);return h==='tong-hop'||h==='huong-dan'?h:'danh-gia'};
+const VIEWS=['danh-gia','tong-hop','xep-hang','dong-thuan','auto-human','huong-dan'];const view=()=>{const h=location.hash.slice(1);return VIEWS.includes(h)&&h!=='danh-gia'?h:'danh-gia'};
 function go(id){location.hash=id}
-function route(){const v=view();for(const n of ['danh-gia','tong-hop','huong-dan'])$('#v-'+n).hidden=n!==v;
+function route(){const v=view();for(const n of VIEWS)$('#v-'+n).hidden=n!==v;
   $$('.tabs a').forEach(a=>a.dataset.v===v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));if(!loaded)return;
   if(v==='danh-gia'){const h=location.hash.slice(1);if(BY[h]&&h!==cur)open(h,false);else if(!cur&&list.length)open(list[0]);requestAnimationFrame(draw3d)}
-  if(v==='tong-hop')renderSummary()}
+  if(v==='tong-hop')renderSummary();if(v==='xep-hang')renderRanking();if(v==='dong-thuan')renderAgree();if(v==='auto-human')renderAH()}
 window.addEventListener('hashchange',route);
 
 /* ---------- kho đánh giá chung ---------- */
@@ -482,12 +946,13 @@ async function connect(){const t=setTimeout(()=>note('Chưa kết nối được
   paintForm();
   db.collection('ratings').onSnapshot(async snap=>{if(!snap.metadata.fromCache){clearTimeout(t);note(canWrite?'':$('#note').textContent)}
     const next={};for(const d of snap.docs){const v=d.data();if(v&&typeof v.items==='object'&&v.items)next[d.id]={items:v.items,updatedAt:v.updatedAt}}
-    ALL=next;try{const ps=await user.profiles(Object.keys(ALL));for(const u in ps)names[u]=ps[u]&&ps[u].name||''}catch{}
+    ALL=withSnap(next);try{const ps=await user.profiles(Object.keys(next));for(const u in ps)if(!SNAP_NAMES[u])names[u]=ps[u]&&ps[u].name||''}catch{}
     progress();const keep=$('#rows').scrollTop;buildList();$('#rows').scrollTop=keep;if(cur&&!writing){renderOthers();if(!draftDirty())loadDraft()}
     if(view()==='tong-hop')renderSummary()},
     err=>{clearTimeout(t);note('Mất kết nối tới kho đánh giá chung'+(err&&err.code==='revoked'?'.':', tải lại trang sau ít phút.'))})}
 /* ---------- Google Sheets (bản github.io) ---------- */
-let BACK='none',rater=null,pollT=null,CFG={};
+let BACK='none',rater=null,pollT=null,CFG={},SHEET_V1=false;
+function parseBox(w){const a=String(w.box||'').split(',').map(Number);return a.length===7&&a.every(Number.isFinite)?{box:a,bsec:Number(w.bsec)||0,unsure:String(w.unsure)==='1'?1:0}:{}}
 function loadConfig(){return new Promise(ok=>{const sc=document.createElement('script');sc.src='config.js?t='+Date.now();sc.onload=sc.onerror=()=>{CFG=window.M45_CONFIG||{};ok()};document.head.appendChild(sc)})}
 function loadRater(){try{rater=JSON.parse(localStorage.getItem('m45_rater')||'null')}catch{rater=null}
   if(!rater||!/^r[a-z0-9]{10,30}$/.test(rater.id||'')){rater={id:'r'+Math.random().toString(36).slice(2,10)+Date.now().toString(36),name:'',code:''};storeRater()}me=rater.id}
@@ -501,10 +966,11 @@ $('#dlg').addEventListener('submit',e=>{e.preventDefault();const n=$('#dName').v
 $('#dCancel').addEventListener('click',()=>{$('#ov').hidden=true;if(dlgRes){dlgRes.no({code:'cancel'});dlgRes=null}});
 $('#meName').addEventListener('click',()=>{if(BACK==='sheet'||BACK==='local')askRater().then(()=>{if(BACK==='local'){names[me]=rater.name;if(view()==='tong-hop')renderSummary()}}).catch(()=>{})});
 async function sheetList(){try{const res=await fetch(CFG.sheetUrl+'?action=list&t='+Date.now(),{redirect:'follow'});const j=await res.json();if(!j.ok)throw 0;
+  SHEET_V1=!!(j.rows&&j.rows.length&&!('cond' in j.rows[0]));
   const next={};for(const w of j.rows||[]){const rid=String(w.rid||''),pid=String(w.pid||'');if(!rid||!BY[pid])continue;
-    (next[rid]=next[rid]||{items:{}}).items[pid]={e:String(w.e||''),d:Number(w.d)||0,parts:String(w.parts||'').split('|').filter(Boolean),reasons:String(w.reasons||'').split('|').filter(Boolean),conf:String(w.conf||''),note:String(w.note||''),sec:Number(w.sec)||0,at:String(w.at||'')};
+    (next[rid]=next[rid]||{items:{}}).items[pid]={e:String(w.e??w['eligible or not']??w.eligible??''),d:Number(w.d??w.difficulty)||0,cond:Number(w.cond)||1,ms:String(w.ms)==='1'?1:0,h4g:String(w.h4g||''),parts:String(w.parts||'').split('|').filter(Boolean),reasons:String(w.reasons||'').split('|').filter(Boolean),conf:String(w.conf||''),note:String(w.note||''),sec:Number(w.sec)||0,at:String(w.at||''),...parseBox(w)};
     if(w.name)names[rid]=String(w.name)}
-  ALL=next;note('');progress();const keep=$('#rows').scrollTop;buildList();$('#rows').scrollTop=keep;if(cur&&!writing){renderOthers();if(!draftDirty())loadDraft()}
+  ALL=withSnap(next);note('');progress();const keep=$('#rows').scrollTop;buildList();$('#rows').scrollTop=keep;if(cur&&!writing){renderOthers();if(!draftDirty())loadDraft()}
   if(view()==='tong-hop')renderSummary()}
   catch{note('Chưa đọc được Google Sheet. Bạn vẫn xem được dữ liệu; trang sẽ tự thử lại sau 30 giây.')}}
 /* đẩy các lượt chấm cục bộ (trước khi có Sheet) lên Sheet */
@@ -515,7 +981,7 @@ function offerPush(){const p=localPending();if(!p.length)return;const n=$('#note
     await sheetList();if(!fail){try{localStorage.removeItem('m45_local_ratings')}catch{}note(`Đã đẩy ${ok} lượt chấm lên Google Sheet.`)}else note(`Đẩy được ${ok}, lỗi ${fail} lượt. Tải lại trang để thử lại.`)})}
 async function sheetSave(id,r){let j;
   try{const res=await fetch(CFG.sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},redirect:'follow',
-    body:JSON.stringify({action:'save',rid:rater.id,name:rater.name,code:rater.code||'',pid:id,e:r.e,d:r.d,parts:r.parts.join('|'),reasons:r.reasons.join('|'),conf:r.conf,note:r.note,sec:r.sec,at:r.at})});j=await res.json()}
+    body:JSON.stringify({action:'save',rid:rater.id,name:rater.name,code:rater.code||'',pid:id,cond:r.cond,ms:r.ms,h4g:r.h4g||'',box:Array.isArray(r.box)?r.box.join(','):'',bsec:r.bsec||0,unsure:r.unsure||0,e:r.e,d:r.d,parts:r.parts.join('|'),reasons:r.reasons.join('|'),conf:r.conf,note:r.note,sec:r.sec,at:r.at})});j=await res.json()}
   catch{throw {code:'net'}}
   if(!j||!j.ok)throw {code:j&&j.error==='code'?'code':'sheet',msg:j&&j.error}
   names[rater.id]=rater.name}
@@ -524,7 +990,7 @@ let localOk=true;
 function localSave(id,r){ALL[me]=ALL[me]||{items:{}};ALL[me].items={...ALL[me].items,[id]:r};names[me]=rater.name||'Bạn';
   try{localStorage.setItem('m45_local_ratings',JSON.stringify(ALL[me].items))}catch{localOk=false;note('Trình duyệt này không cho lưu lâu dài: đánh giá sẽ mất khi đóng trang. Hãy bấm "Tải file CSV" trong tab Tổng hợp trước khi đóng.')}}
 function startLocal(){BACK='local';$('#mode').textContent='Lưu: chỉ trình duyệt này';loadRater();showMe();let items={};try{items=JSON.parse(localStorage.getItem('m45_local_ratings')||'{}')||{}}catch{localOk=false}
-  for(const k in items)if(!BY[k])delete items[k];ALL={[me]:{items}};names[me]=rater.name||'Bạn';canWrite=true;$('#bDl').hidden=false;
+  for(const k in items)if(!BY[k])delete items[k];ALL=withSnap({[me]:{items}});names[me]=rater.name||'Bạn';canWrite=true;$('#bDl').hidden=false;
   note('Chế độ chấm cục bộ: đánh giá được lưu trong trình duyệt này, chưa gửi lên kho chung. Chấm xong, vào tab Tổng hợp bấm "Tải file CSV" rồi gửi cho chủ trang.');
   progress();buildList();if(cur)loadDraft();paintForm()}
 function startSheet(){BACK='sheet';$('#mode').textContent='Lưu vào: Google Sheet';loadRater();showMe();canWrite=true;$('#bDl').hidden=false;paintForm();sheetList().then(offerPush);
@@ -539,9 +1005,12 @@ async function boot(){buildForm();note('Đang tải dữ liệu 200 track…');i
     data=JSON.parse(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()))}catch(e){data=null}}
   if(!data)data=await new Promise(ok=>{const sc=document.createElement('script');sc.src='items.js';sc.onload=()=>ok(window.M45_DATA||null);sc.onerror=()=>ok(null);document.head.appendChild(sc)});
   if(!data||!Array.isArray(data.items)){note('Không tải được dữ liệu: cần items.json (hoặc items.js khi mở file trực tiếp) nằm cùng thư mục với index.html.');return}
-  ITEMS=data.items;if(data.meta&&data.meta.sprite)SPR=data.meta.sprite;for(const it of ITEMS)BY[it.id]=it;
+  ITEMS=data.items;META=data.meta||{};if(META.sprite)SPR=META.sprite;for(const it of ITEMS)BY[it.id]=it;
+  const rcs=[...new Set(ITEMS.flatMap(i=>i.rc||[]))];$('#fRc').insertAdjacentHTML('beforeend',RC_ORDER.filter(c=>rcs.includes(c)).map(c=>`<option value="${c}">${esc(rcLabel(c))}</option>`).join(''));
+  loadSweeps();loadP1();loadAuto();
   note('');const gs=[...new Set(ITEMS.map(i=>i.grp))];$('#fGrp').insertAdjacentHTML('beforeend',gs.map(g=>`<option value="${esc(g)}">${esc(GRP[g]||g)}</option>`).join(''));
   loaded=true;buildList();progress();route();
+  if(BACK==='claude'||(typeof claude!=='undefined'&&claude.use)){$('#bHcDl').hidden=true;$('#bAsDl').hidden=true;$('#bAhDl').hidden=true}
   if(typeof claude!=='undefined'&&claude.use){BACK='claude';$('#mode').textContent='Lưu vào: kho claude.ai';connect()}else if(CFG.sheetUrl){startSheet()}else{startLocal()}}
 boot();
 }
